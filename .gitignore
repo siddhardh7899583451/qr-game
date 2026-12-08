@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local AI session tracking and handoff notes (kept locally, excluded from GitHub)
+HANDOFF.md
+FEATURE_STATUS.md
+DEVELOPMENT_LOG.md
+FINAL_PROJECT_REPORT.md
