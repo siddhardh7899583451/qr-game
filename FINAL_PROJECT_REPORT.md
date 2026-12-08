@@ -73,11 +73,13 @@ files were added to the changes.
 - Repository: [siddhardh7899583451/qr-game](https://github.com/siddhardh7899583451/qr-game)
 - Branch: `main`; `git fetch origin` succeeded and showed no branch divergence
   before local changes were committed.
-- Feature commit: `72c0bae` (`feat: add perfect clears and campaign progress tools`).
-- Push status: pending.
-- Deployment status: pending; the existing `.github/workflows/deploy.yml`
-  deploys GitHub Pages after a push to `main`, but no deployment has been
-  triggered or confirmed by this report yet.
+- Commits pushed: `72c0bae` (`feat: add perfect clears and campaign progress tools`)
+  and `48c3cb5` (`docs: record QR Game delivery status`).
+- Push status: confirmed; `main` was pushed to `origin`.
+- Deployment status: successful. GitHub Actions run `48038306997` completed
+  both the build and GitHub Pages deploy jobs after the push.
+- GitHub annotated the run with Node.js 20 deprecation notices for the existing
+  `actions/*@v4`/`@v5` workflow dependencies; the run succeeded.
 
 ## Known limitations
 

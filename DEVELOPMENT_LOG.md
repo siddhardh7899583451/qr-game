@@ -28,5 +28,9 @@
 - Browser/device QA has not been run. No Playwright dependency or browser test
   workflow is configured in this repository.
 - Fetched `origin`; `origin/main` was aligned with `main` before the local
-  changes. Committed the reviewed changes as `72c0bae`.
-- Push and deployed Pages status are pending.
+  changes. Feature changes were committed as `72c0bae`, with report updates in
+  `48c3cb5`.
+- Pushed to the existing `origin/main`; GitHub Actions run `48038306997`
+  completed its verification/build and GitHub Pages deploy jobs successfully.
+- GitHub's run output includes Node.js 20 deprecation notices for existing
+  workflow action versions; these were warnings and deployment succeeded.

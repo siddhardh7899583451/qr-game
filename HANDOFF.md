@@ -3,7 +3,7 @@
 ## Current state
 
 - Project directory: `C:\Projects\QR_GAME`
-- Branch: `main`; starting revision: `ec5e31e`; feature commit: `72c0bae`
+- Branch: `main`; feature commit: `72c0bae`; report commit: `48c3cb5`
 - Remote: `origin` (GitHub URL is configured in the repository)
 - Backup: `%TEMP%\QR_GAME_backup_20261208-153037.zip`
 - Requested prompt file was read and deleted.
@@ -22,8 +22,11 @@
 
 ## Next steps
 
-1. Push the reviewed commit(s) to the existing remote and report the confirmed result. Check the
-   GitHub Pages workflow when GitHub access is available.
+The reviewed commits were pushed to `origin/main`. GitHub Actions run
+`48038306997` completed verification, build, and Pages deployment successfully.
+Continue the remaining systems listed below if additional development is
+requested. The GitHub workflow reported Node.js 20 deprecation notices for
+existing action versions; they did not affect this deployment.
 
 ## Remaining prompt work
 
