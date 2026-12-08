@@ -14,6 +14,7 @@ type EnemyPatrol = {
 	route: GridPosition[];
 	targetIndex: number;
 	direction: 1 | -1;
+	animationTime: number;
 };
 
 type HudUpdate = {
@@ -273,6 +274,7 @@ export class MainScene extends Phaser.Scene {
 				route,
 				targetIndex: originIndex + direction,
 				direction,
+				animationTime: (position.row * 31 + position.col * 17) % 1_000,
 			});
 		}
 
@@ -377,6 +379,50 @@ export class MainScene extends Phaser.Scene {
 			row += rowStep;
 			col += colStep;
 		}
+		if (route.length === 1) {
+			const startKey = `${position.row}:${position.col}`;
+			const queue: GridPosition[] = [position];
+			const parents = new Map<string, GridPosition | undefined>([
+				[startKey, undefined],
+			]);
+			let endpoint: GridPosition | undefined;
+
+			for (let index = 0; index < queue.length; index += 1) {
+				const current = queue[index];
+				if (!current) {
+					continue;
+				}
+				if (current.row !== position.row || current.col !== position.col) {
+					endpoint = current;
+					break;
+				}
+				for (const neighbor of [
+					{ row: current.row - 1, col: current.col },
+					{ row: current.row, col: current.col - 1 },
+					{ row: current.row, col: current.col + 1 },
+					{ row: current.row + 1, col: current.col },
+				]) {
+					const key = `${neighbor.row}:${neighbor.col}`;
+					if (
+						walls[neighbor.row]?.[neighbor.col] === false &&
+						!parents.has(key)
+					) {
+						parents.set(key, current);
+						queue.push(neighbor);
+					}
+				}
+			}
+
+			if (endpoint) {
+				const fallbackRoute: GridPosition[] = [];
+				let current: GridPosition | undefined = endpoint;
+				while (current) {
+					fallbackRoute.push(current);
+					current = parents.get(`${current.row}:${current.col}`);
+				}
+				return fallbackRoute.reverse();
+			}
+		}
 		return route;
 	}
 
@@ -440,13 +486,24 @@ export class MainScene extends Phaser.Scene {
 			horizontal * PLAYER_ACCELERATION,
 			vertical * PLAYER_ACCELERATION,
 		);
-		if (direction.length > 0) {
-			this.player.setRotation(Math.atan2(vertical, horizontal));
+		const velocity = this.player.body?.velocity;
+		const useVelocity = velocity !== undefined && velocity.length() > 5;
+		const facingX = useVelocity ? (velocity?.x ?? horizontal) : horizontal;
+		const facingY = useVelocity ? (velocity?.y ?? vertical) : vertical;
+		if (facingX !== 0 || facingY !== 0) {
+			this.player.setRotation(Math.atan2(facingY, facingX));
 		}
 	}
 
 	private updateEnemies(delta: number): void {
 		for (const enemy of this.enemies) {
+			enemy.animationTime += delta;
+			const pulse = 0.98 + Math.sin(enemy.animationTime / 180) * 0.025;
+			enemy.sprite.setDisplaySize(
+				TILE_SIZE * 0.78 * pulse,
+				TILE_SIZE * 0.78 * pulse,
+			);
+			enemy.sprite.setRotation(Math.sin(enemy.animationTime / 320) * 0.06);
 			let distanceRemaining = (ENEMY_SPEED * delta) / 1_000;
 			while (distanceRemaining > 0) {
 				const target = enemy.route[enemy.targetIndex];
