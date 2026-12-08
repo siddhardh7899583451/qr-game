@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { createDailyChallengeSeed } from "../src/game/gameState";
+import { resolveInitialLevel } from "../src/game/initialLevel";
+
+const fixedDate = new Date("2026-12-08T10:00:00Z");
+const dailySeed = createDailyChallengeSeed(fixedDate);
+
+describe("initial level URL resolution", () => {
+	it("starts today's UTC Daily Challenge when no seed is in the URL", async () => {
+		const resolved = await resolveInitialLevel("", fixedDate);
+
+		expect(resolved.seed.text).toBe(dailySeed);
+		expect(resolved.fallbackMessage).toBeUndefined();
+	});
+
+	it("sanitizes and uses a safe seed from the URL", async () => {
+		const resolved = await resolveInitialLevel("?seed=trail%00seed", fixedDate);
+
+		expect(resolved.seed.text).toBe("trailseed");
+		expect(resolved.fallbackMessage).toBeUndefined();
+	});
+
+	it("falls back to the daily level for an oversized URL seed", async () => {
+		const query = new URLSearchParams({ seed: "x".repeat(2_954) }).toString();
+		const resolved = await resolveInitialLevel(`?${query}`, fixedDate);
+
+		expect(resolved.seed.text).toBe(dailySeed);
+		expect(resolved.fallbackMessage).toContain("URL seed ignored");
+	});
+
+	it.each(["javascript:alert(1)", "<img src=x onerror=alert(1)>"])(
+		"rejects an unsafe deep-link seed and falls back to daily (%s)",
+		async (seed) => {
+			const query = new URLSearchParams({ seed }).toString();
+			const resolved = await resolveInitialLevel(`?${query}`, fixedDate);
+
+			expect(resolved.seed.text).toBe(dailySeed);
+			expect(resolved.fallbackMessage).toContain("today's Daily Challenge");
+		},
+	);
+});

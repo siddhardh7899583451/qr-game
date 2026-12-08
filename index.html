@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none';"
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./pwa-192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#18181b" />
+    <meta
+      name="description"
+      content="Turn QR codes and text seeds into deterministic, solvable maze games."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="QR to Level" />
+    <meta
+      property="og:description"
+      content="Scan a QR code or enter a seed to generate and play a unique maze."
+    />
+    <meta name="twitter:card" content="summary" />
+    <title>QR to Level</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

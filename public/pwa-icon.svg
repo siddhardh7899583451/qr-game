@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>QR to Level</title>
+  <rect width="512" height="512" rx="112" fill="#18181b"/>
+  <path fill="#8b5cf6" d="M56 56h160v160H56zm32 32v96h96V88zm-32 216h160v160H56zm32 32v96h96v-96zm216-280h160v160H304zm32 32v96h96V88z"/>
+  <path fill="#8b5cf6" d="M248 56h48v48h-48zm0 96h48v48h-48zm-32 96h48v48h-48zm96 0h48v48h-48zm96 0h48v48h-48zm-96 96h48v48h-48zm96 0h48v48h-48zm-96 96h48v48h-48zm96-96h48v48h-48z"/>
+  <circle cx="264" cy="272" r="52" fill="#9de0ad"/>
+  <path fill="#f2cf5b" d="M347 130h15v112h-15z"/>
+  <path fill="#f2cf5b" d="M362 136h70l-22 26 22 26h-70z"/>
+</svg>
