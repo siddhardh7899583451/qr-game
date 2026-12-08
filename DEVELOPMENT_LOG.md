@@ -34,3 +34,33 @@
   completed its verification/build and GitHub Pages deploy jobs successfully.
 - GitHub's run output includes Node.js 20 deprecation notices for existing
   workflow action versions; these were warnings and deployment succeeded.
+
+## Continued work on the active upgrade
+
+- Added versioned profile persistence for game attempts, elapsed playtime, coin
+  pickups, completed levels, perfect clears, difficulty/biome counts, daily UTC
+  completion dates, QR scans, and achievement unlocks.
+- Implemented 12 achievements with condition checks, including campaign 100,
+  daily streaks, Nightmare clears, coin and QR scan thresholds. Imported
+  achievement claims are rejected unless profile statistics satisfy them.
+- Added stats/achievement review UI, today's challenge completion state, and
+  JSON export/import. Imports validate schema, allowed keys, bounds, and values;
+  merge/replace requires confirmation and failed writes trigger rollback.
+- Preserved the active daily date through initial URLs, daily selection, and
+  difficulty regeneration. Recorded playtime incrementally and on clear/scene
+  shutdown; coin totals are recorded at each actual pickup.
+- Added online/offline feedback, a dismissible PWA install prompt after a clear,
+  social preview metadata/image, and `?embed=1` layout.
+- Added progress/import, achievement threshold, streak, campaign-level key,
+  and daily-tag tests. `npm.cmd run verify` passed with 43 tests across 6 files;
+  production build passed (main JS 1,420.20 KB, 394.52 KB gzip; 16 PWA precache
+  entries); `git diff --check` passed.
+- Headless Chrome mobile emulation (390 CSS px) reported a 390 px document
+  width, a rendered Phaser canvas, successful “Moss Trail” search, 10 Nightmare
+  results, and visible no-results feedback. Embed mode rendered the game canvas
+  and touch D-pad without scanner/title UI. This does not verify a physical
+  device, camera capture, or offline transition.
+- User requested a ready-to-paste AI continuation prompt; it is in `HANDOFF.md`.
+- This milestone remains local and uncommitted at the time of this log update.
+  `main`/`origin/main` last matched at `293b93b`; confirm, commit, push, and
+  inspect Pages workflow before treating this milestone as deployed.

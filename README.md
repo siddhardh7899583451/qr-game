@@ -19,9 +19,14 @@ camera, upload a QR image, enter a custom seed, or play the daily challenge.
 - A 100-level campaign with number/name search, difficulty filtering, and
   persistent completion and perfect-clear markers
 - Perfect clears require collecting every coin before reaching the exit
+- A local stats and achievements dashboard with daily streaks and difficulty
+  breakdowns
+- JSON progress backup/restore with schema validation and explicit merge or
+  replace confirmation
 - Shareable level URLs and share-card image generation
 - Keyboard, touch, and mobile PWA controls
 - Reduced-motion support and accessible status announcements
+- Offline status, install prompt after a first clear, and `?embed=1` presentation
 - Defensive payload limits, control-character sanitization, and no automatic URL navigation
 
 ## How It Works
@@ -44,7 +49,7 @@ QR URLs are displayed as data only: they are never opened automatically.
 | Start camera       | Scan Camera                       |
 | Upload a code      | Upload QR Image                   |
 | Generate from text | Enter a seed and select Play Seed |
-| Daily level        | Play Daily                        |
+| Daily level        | Play Today's Seed                 |
 
 ## Difficulty
 
@@ -78,7 +83,13 @@ and daily best times.
 
 A perfect clear means collecting all coins in a level and then reaching its
 exit. Reaching the exit without every coin still completes the level, but does
-not earn the perfect-clear star.
+not earn the perfect-clear star. Open **Stats & Achievements** to review
+completion counts, daily streaks, achievements, and JSON progress backup tools.
+Imports are validated and require confirmation to merge or replace local data.
+
+Add `?embed=1` to hide the title and level/scanner navigation while keeping the
+active game and touch controls visible. The app shell and local progress remain
+available when offline after the service worker has cached the site.
 
 ## Tech Stack
 

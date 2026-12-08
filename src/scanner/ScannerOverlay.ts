@@ -2,6 +2,16 @@ import jsQR from "jsqr";
 import * as QRCode from "qrcode";
 import { createDailyChallengeSeed } from "../game/gameState";
 import type { ResolvedInitialLevel } from "../game/initialLevel";
+import {
+	ACHIEVEMENTS,
+	type AchievementId,
+	createProgressExport,
+	getDailyStreaks,
+	importProgress,
+	MAX_PROGRESS_IMPORT_BYTES,
+	readProgressProfile,
+	recordQrScan,
+} from "../game/progress";
 import type { GeneratedLevel } from "../generator/levelGenerator";
 import {
 	DEFAULT_DIFFICULTY,
@@ -23,6 +33,11 @@ type BarcodeDetectorLike = {
 type BarcodeDetectorConstructor = new (options?: {
 	formats: string[];
 }) => BarcodeDetectorLike;
+
+type DeferredInstallPrompt = Event & {
+	prompt: () => Promise<void>;
+	userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
 
 type HudUpdate = {
 	hashHex: string;
@@ -50,9 +65,11 @@ export class ScannerOverlay {
 	private readonly difficultySelect: HTMLSelectElement;
 	private readonly imageInput: HTMLInputElement;
 	private readonly feedback: HTMLParagraphElement;
+	private readonly connectionStatus: HTMLParagraphElement;
 	private readonly hud: HTMLParagraphElement;
 	private readonly progressBar: HTMLProgressElement;
 	private readonly scanButton: HTMLButtonElement;
+	private readonly dailyButton: HTMLButtonElement;
 	private readonly shareButton: HTMLButtonElement;
 	private readonly muteButton: HTMLButtonElement;
 	private readonly completionOverlay: HTMLElement;
@@ -61,6 +78,13 @@ export class ScannerOverlay {
 	private readonly shareDialog: HTMLElement;
 	private readonly shareCanvas: HTMLCanvasElement;
 	private readonly shareUrlInput: HTMLInputElement;
+	private readonly statistics: HTMLParagraphElement;
+	private readonly achievementNotice: HTMLParagraphElement;
+	private readonly achievementItems = new Map<AchievementId, HTMLLIElement>();
+	private readonly progressFileInput: HTMLInputElement;
+	private readonly installNotice: HTMLElement;
+	private readonly installButton: HTMLButtonElement;
+	private installPrompt: DeferredInstallPrompt | undefined;
 	private detector: BarcodeDetectorLike | undefined;
 	private worker: Worker | undefined;
 	private workerInitializationError: string | undefined;
@@ -68,6 +92,7 @@ export class ScannerOverlay {
 	private scanTimer: number | undefined;
 	private waitingForWorker = false;
 	private currentSeed: string | undefined;
+	private currentDailyDate: string | undefined;
 	private currentCampaignLevel: DefaultLevel | undefined;
 	private currentDifficulty = DEFAULT_DIFFICULTY;
 
@@ -95,14 +120,19 @@ export class ScannerOverlay {
 				void this.startCamera();
 			}
 		});
-		const dailyButton = document.createElement("button");
-		dailyButton.type = "button";
-		dailyButton.className = "daily-challenge-button";
-		dailyButton.textContent = "Play Daily";
-		dailyButton.addEventListener("click", () => {
-			const dailySeed = createDailyChallengeSeed();
+		this.dailyButton = document.createElement("button");
+		this.dailyButton.type = "button";
+		this.dailyButton.className = "daily-challenge-button";
+		this.dailyButton.textContent = "Play Today's Seed";
+		this.dailyButton.addEventListener("click", () => {
+			const date = new Date();
+			const dailySeed = createDailyChallengeSeed(date);
 			this.input.value = dailySeed;
-			void this.submitPayload(dailySeed);
+			void this.submitPayload(
+				dailySeed,
+				false,
+				date.toISOString().slice(0, 10),
+			);
 		});
 		const uploadLabel = document.createElement("label");
 		uploadLabel.className = "toolbar-button upload-button";
@@ -128,7 +158,7 @@ export class ScannerOverlay {
 		});
 		controls.append(
 			this.scanButton,
-			dailyButton,
+			this.dailyButton,
 			uploadLabel,
 			this.imageInput,
 			this.shareButton,
@@ -218,10 +248,87 @@ export class ScannerOverlay {
 		this.feedback.className = "scanner-feedback";
 		this.feedback.setAttribute("role", "status");
 		this.feedback.setAttribute("aria-live", "polite");
+		this.connectionStatus = document.createElement("p");
+		this.connectionStatus.className = "connection-status";
+		this.connectionStatus.setAttribute("role", "status");
+		this.connectionStatus.setAttribute("aria-live", "polite");
+		this.updateConnectionStatus();
 		this.levelBrowser = new LevelBrowser(
 			(level) => void this.playCampaignLevel(level),
 			(message) => this.setFeedback(message),
 		);
+		const progressPanel = document.createElement("details");
+		progressPanel.className = "progress-dashboard";
+		const progressHeading = document.createElement("summary");
+		progressHeading.textContent = "Stats & Achievements";
+		this.statistics = document.createElement("p");
+		this.statistics.className = "progress-statistics";
+		this.achievementNotice = document.createElement("p");
+		this.achievementNotice.className = "achievement-notice";
+		this.achievementNotice.setAttribute("role", "status");
+		this.achievementNotice.setAttribute("aria-live", "polite");
+		const achievementList = document.createElement("ul");
+		achievementList.className = "achievement-list";
+		for (const achievement of ACHIEVEMENTS) {
+			const item = document.createElement("li");
+			item.textContent = `${achievement.name} — ${achievement.description}`;
+			item.dataset.achievementId = achievement.id;
+			item.setAttribute("aria-label", `${achievement.name}: locked`);
+			this.achievementItems.set(achievement.id, item);
+			achievementList.append(item);
+		}
+		const progressActions = document.createElement("div");
+		progressActions.className = "progress-actions";
+		const exportButton = document.createElement("button");
+		exportButton.type = "button";
+		exportButton.textContent = "Export Progress";
+		exportButton.addEventListener("click", () => this.exportProgress());
+		const importLabel = document.createElement("label");
+		importLabel.className = "toolbar-button";
+		importLabel.htmlFor = "progress-import-input";
+		importLabel.textContent = "Import Progress";
+		this.progressFileInput = document.createElement("input");
+		this.progressFileInput.id = "progress-import-input";
+		this.progressFileInput.type = "file";
+		this.progressFileInput.accept = "application/json,.json";
+		this.progressFileInput.className = "visually-hidden";
+		this.progressFileInput.addEventListener("change", () => {
+			const file = this.progressFileInput.files?.[0];
+			if (file) void this.importProgressFile(file);
+		});
+		progressActions.append(exportButton, importLabel, this.progressFileInput);
+		progressPanel.append(
+			progressHeading,
+			this.statistics,
+			this.achievementNotice,
+			achievementList,
+			progressActions,
+		);
+		this.refreshProgress();
+		this.installNotice = document.createElement("section");
+		this.installNotice.className = "install-notice";
+		this.installNotice.hidden = true;
+		this.installNotice.setAttribute("aria-labelledby", "install-title");
+		const installTitle = document.createElement("h2");
+		installTitle.id = "install-title";
+		installTitle.textContent = "Take QR to Level offline";
+		const installDescription = document.createElement("p");
+		installDescription.textContent =
+			"Install the game for quick access and cached offline play.";
+		this.installButton = document.createElement("button");
+		this.installButton.type = "button";
+		this.installButton.textContent = "Install Game";
+		this.installButton.addEventListener("click", () => {
+			void this.promptInstall();
+		});
+		const dismissInstall = document.createElement("button");
+		dismissInstall.type = "button";
+		dismissInstall.textContent = "Not now";
+		dismissInstall.addEventListener("click", () => this.dismissInstallNotice());
+		const installActions = document.createElement("div");
+		installActions.className = "progress-actions";
+		installActions.append(this.installButton, dismissInstall);
+		this.installNotice.append(installTitle, installDescription, installActions);
 
 		this.hud = document.createElement("p");
 		this.hud.className = "game-hud";
@@ -257,7 +364,10 @@ export class ScannerOverlay {
 			inputForm,
 			presetList,
 			this.levelBrowser.element,
+			progressPanel,
+			this.installNotice,
 			this.video,
+			this.connectionStatus,
 			this.feedback,
 			hudRow,
 		);
@@ -278,11 +388,20 @@ export class ScannerOverlay {
 		window.addEventListener("qr-audio-state", this.handleAudioState);
 		window.addEventListener("qr-audio-error", this.handleAudioError);
 		window.addEventListener("qr-game-error", this.handleGameError);
+		window.addEventListener("qr-progress-updated", this.handleProgressUpdate);
+		window.addEventListener("online", this.updateConnectionStatus);
+		window.addEventListener("offline", this.updateConnectionStatus);
+		window.addEventListener(
+			"beforeinstallprompt",
+			this.handleBeforeInstallPrompt,
+		);
+		window.addEventListener("appinstalled", this.handleAppInstalled);
 		addDpadControls(this.controlsRoot, () => this.scanButton.click());
 	}
 
 	public openLevel(resolved: ResolvedInitialLevel): void {
 		this.currentSeed = resolved.seed.text;
+		this.currentDailyDate = resolved.level.dailyChallengeDate;
 		this.currentCampaignLevel = undefined;
 		this.currentDifficulty = resolved.level.difficulty;
 		this.difficultySelect.value = this.currentDifficulty;
@@ -310,6 +429,17 @@ export class ScannerOverlay {
 		window.removeEventListener("qr-audio-state", this.handleAudioState);
 		window.removeEventListener("qr-audio-error", this.handleAudioError);
 		window.removeEventListener("qr-game-error", this.handleGameError);
+		window.removeEventListener(
+			"qr-progress-updated",
+			this.handleProgressUpdate,
+		);
+		window.removeEventListener("online", this.updateConnectionStatus);
+		window.removeEventListener("offline", this.updateConnectionStatus);
+		window.removeEventListener(
+			"beforeinstallprompt",
+			this.handleBeforeInstallPrompt,
+		);
+		window.removeEventListener("appinstalled", this.handleAppInstalled);
 		this.completionOverlay.remove();
 		this.shareDialog.remove();
 		this.levelBrowser.element.remove();
@@ -342,6 +472,14 @@ export class ScannerOverlay {
 		);
 		this.completionSummary.textContent = `Time ${minutes}:${seconds} · Coins ${update.coinsCollected}/${update.coinTotal} · Moves ${update.moves}${update.perfectClear ? " · PERFECT CLEAR ★" : ""}${best}`;
 		this.completionOverlay.hidden = !update.completed;
+		if (update.completed) {
+			try {
+				window.localStorage.setItem("qr-install-unlocked", "true");
+			} catch {
+				// The browser may deny local persistence; this does not block completion.
+			}
+			this.updateInstallNoticeVisibility();
+		}
 		if (update.campaignLevelId !== undefined) {
 			this.levelBrowser.updateProgress(
 				update.campaignLevelId,
@@ -381,6 +519,185 @@ export class ScannerOverlay {
 			this.setFeedback(detail.message);
 		}
 	};
+
+	private readonly handleProgressUpdate = (event: Event): void => {
+		if (!(event instanceof CustomEvent)) return;
+		const detail = event.detail as { achievementIds?: unknown };
+		const ids = Array.isArray(detail.achievementIds)
+			? detail.achievementIds.filter(
+					(id): id is AchievementId =>
+						typeof id === "string" &&
+						ACHIEVEMENTS.some((achievement) => achievement.id === id),
+				)
+			: [];
+		this.refreshProgress(ids);
+	};
+
+	private readonly updateConnectionStatus = (): void => {
+		const offline = !navigator.onLine;
+		this.connectionStatus.textContent = offline
+			? "Offline · The cached game and local campaign progress remain available."
+			: "Online";
+		this.connectionStatus.classList.toggle("is-offline", offline);
+	};
+
+	private readonly handleBeforeInstallPrompt = (event: Event): void => {
+		event.preventDefault();
+		this.installPrompt = event as DeferredInstallPrompt;
+		this.updateInstallNoticeVisibility();
+	};
+
+	private readonly handleAppInstalled = (): void => {
+		this.installNotice.hidden = true;
+		this.installPrompt = undefined;
+	};
+
+	private updateInstallNoticeVisibility(): void {
+		try {
+			this.installNotice.hidden =
+				this.installPrompt === undefined ||
+				window.localStorage.getItem("qr-install-unlocked") !== "true" ||
+				window.localStorage.getItem("qr-install-dismissed") === "true";
+		} catch {
+			this.installNotice.hidden = true;
+		}
+	}
+
+	private dismissInstallNotice(): void {
+		this.installNotice.hidden = true;
+		try {
+			window.localStorage.setItem("qr-install-dismissed", "true");
+		} catch {
+			// Dismissing the message is still respected for the current page session.
+		}
+	}
+
+	private async promptInstall(): Promise<void> {
+		const prompt = this.installPrompt;
+		if (!prompt) return;
+		try {
+			await prompt.prompt();
+			await prompt.userChoice;
+		} catch (error) {
+			this.setFeedback(
+				error instanceof Error
+					? `Install prompt unavailable: ${error.message}`
+					: "Install prompt unavailable.",
+			);
+		} finally {
+			this.installPrompt = undefined;
+			this.installNotice.hidden = true;
+		}
+	}
+
+	private refreshProgress(newlyEarned: readonly AchievementId[] = []): void {
+		try {
+			const profile = readProgressProfile(window.localStorage);
+			const streaks = getDailyStreaks(profile.dailyCompletionDates);
+			const today = new Date().toISOString().slice(0, 10);
+			const completedToday = profile.dailyCompletionDates.includes(today);
+			this.dailyButton.textContent = completedToday
+				? "Today's Seed ✓ Completed"
+				: "Play Today's Seed";
+			const favoriteBiome = Object.entries(profile.biomeCounts)
+				.filter(([, count]) => count > 0)
+				.sort((left, right) => right[1] - left[1])[0]?.[0];
+			const best =
+				profile.bestCompletionTimeSeconds === null
+					? "Not set"
+					: this.formatTime(profile.bestCompletionTimeSeconds);
+			const difficultySummary = DIFFICULTIES.map(
+				({ value, label }) => `${label} ${profile.difficultyBreakdown[value]}`,
+			).join(" / ");
+			this.statistics.textContent =
+				`Games ${profile.gamesPlayed} · Clears ${profile.levelsCompleted} · Perfect ${profile.perfectClears} · Coins ${profile.totalCoins} · ` +
+				`Playtime ${this.formatTime(profile.totalPlaytimeSeconds)} · Best ${best} · ` +
+				`Daily streak ${streaks.current} (longest ${streaks.longest}) · ` +
+				`Favorite biome ${favoriteBiome ?? "—"} · Daily challenge ${completedToday ? "completed today" : "not completed today"} · ` +
+				`Difficulty: ${difficultySummary}`;
+			const unlocked = new Set(profile.unlockedAchievements);
+			for (const achievement of ACHIEVEMENTS) {
+				const item = this.achievementItems.get(achievement.id);
+				if (!item) continue;
+				const isUnlocked = unlocked.has(achievement.id);
+				item.textContent = `${isUnlocked ? "✓ Unlocked" : "Locked"}: ${achievement.name} — ${achievement.description}`;
+				item.setAttribute(
+					"aria-label",
+					`${achievement.name}: ${isUnlocked ? "unlocked" : "locked"}`,
+				);
+				item.classList.toggle("achievement-unlocked", isUnlocked);
+			}
+			if (newlyEarned.length > 0) {
+				const names = newlyEarned
+					.map(
+						(id) =>
+							ACHIEVEMENTS.find((achievement) => achievement.id === id)?.name,
+					)
+					.filter((name): name is string => name !== undefined);
+				this.achievementNotice.textContent = `Achievement unlocked: ${names.join(", ")}`;
+			}
+		} catch (error) {
+			this.statistics.textContent = "Progress statistics are unavailable.";
+			this.setFeedback(
+				error instanceof Error
+					? `Progress could not be loaded: ${error.message}`
+					: "Progress could not be loaded.",
+			);
+		}
+	}
+
+	private exportProgress(): void {
+		try {
+			const contents = createProgressExport(window.localStorage);
+			const blob = new Blob([contents], { type: "application/json" });
+			const url = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			link.href = url;
+			link.download = `qr-game-progress-${new Date().toISOString().slice(0, 10)}.json`;
+			link.click();
+			window.setTimeout(() => URL.revokeObjectURL(url), 0);
+			this.setFeedback("Progress exported as a JSON backup.");
+		} catch (error) {
+			this.setFeedback(
+				error instanceof Error
+					? `Progress could not be exported: ${error.message}`
+					: "Progress could not be exported.",
+			);
+		}
+	}
+
+	private async importProgressFile(file: File): Promise<void> {
+		if (file.size > MAX_PROGRESS_IMPORT_BYTES) {
+			this.setFeedback("Progress file is larger than the 1 MB import limit.");
+			this.progressFileInput.value = "";
+			return;
+		}
+		const replace = window.confirm(
+			"Replace existing QR Game progress with this file? Choose Cancel to merge it with current progress.",
+		);
+		try {
+			const newlyEarned = importProgress(
+				window.localStorage,
+				await file.text(),
+				replace ? "replace" : "merge",
+			);
+			this.levelBrowser.reloadProgress();
+			this.refreshProgress(newlyEarned);
+			this.setFeedback(
+				replace
+					? "Progress replaced from backup."
+					: "Progress merged from backup.",
+			);
+		} catch (error) {
+			this.setFeedback(
+				error instanceof Error
+					? error.message
+					: "Progress import failed; current progress was kept.",
+			);
+		} finally {
+			this.progressFileInput.value = "";
+		}
+	}
 
 	private createShareDialog(): {
 		dialog: HTMLElement;
@@ -437,7 +754,7 @@ export class ScannerOverlay {
 					this.waitingForWorker = false;
 					if (event.data.type === "decoded") {
 						this.stopCamera();
-						void this.submitPayload(event.data.value);
+						void this.submitPayload(event.data.value, true);
 					}
 				},
 			);
@@ -530,7 +847,7 @@ export class ScannerOverlay {
 				const decoded = results[0]?.rawValue;
 				if (decoded !== undefined) {
 					this.stopCamera();
-					await this.submitPayload(decoded);
+					await this.submitPayload(decoded, true);
 					return;
 				}
 			} else if (this.worker && !this.waitingForWorker) {
@@ -591,7 +908,7 @@ export class ScannerOverlay {
 			if (!decoded) {
 				throw new Error("No QR code was found in that image.");
 			}
-			await this.submitPayload(decoded.data);
+			await this.submitPayload(decoded.data, true);
 		} catch (error) {
 			this.setFeedback(
 				error instanceof Error ? error.message : "Unable to scan this image.",
@@ -655,11 +972,26 @@ export class ScannerOverlay {
 		}
 	}
 
-	private async submitPayload(payload: string): Promise<void> {
+	private async submitPayload(
+		payload: string,
+		scannedByQr = false,
+		dailyDate?: string,
+	): Promise<void> {
 		try {
 			const sanitized = await sanitizeQr(payload);
 			const level = generateLevel(sanitized, this.currentDifficulty);
+			const classifiedDailyDate =
+				dailyDate ??
+				(sanitized.text === createDailyChallengeSeed()
+					? new Date().toISOString().slice(0, 10)
+					: sanitized.text === this.currentSeed
+						? this.currentDailyDate
+						: undefined);
+			if (classifiedDailyDate !== undefined) {
+				level.dailyChallengeDate = classifiedDailyDate;
+			}
 			this.currentSeed = sanitized.text;
+			this.currentDailyDate = classifiedDailyDate;
 			this.currentCampaignLevel = undefined;
 			this.onLevel(level);
 			this.input.value = sanitized.text;
@@ -668,6 +1000,18 @@ export class ScannerOverlay {
 			this.setFeedback(
 				`Generated ${level.difficulty} ${level.palette.name} level from QR seed.`,
 			);
+			if (scannedByQr) {
+				try {
+					const achievementIds = recordQrScan(window.localStorage);
+					this.refreshProgress(achievementIds);
+				} catch (error) {
+					this.setFeedback(
+						error instanceof Error
+							? `QR scan counted for gameplay, but statistics could not be saved: ${error.message}`
+							: "QR scan counted for gameplay, but statistics could not be saved.",
+					);
+				}
+			}
 		} catch (error) {
 			this.setFeedback(
 				error instanceof Error
@@ -685,6 +1029,7 @@ export class ScannerOverlay {
 				campaignLevelId: entry.id,
 			};
 			this.currentSeed = sanitized.text;
+			this.currentDailyDate = undefined;
 			this.currentCampaignLevel = entry;
 			this.currentDifficulty = entry.difficulty;
 			this.difficultySelect.value = entry.difficulty;

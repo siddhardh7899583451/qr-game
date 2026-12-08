@@ -1,4 +1,5 @@
 import { readBestTimeSeconds, readPerfectClear } from "../game/gameState";
+import { readProgressProfile } from "../game/progress";
 import { DIFFICULTIES } from "../generator/levelGenerator";
 import { DEFAULT_LEVELS, type DefaultLevel } from "../levels/defaultLevels";
 
@@ -67,8 +68,12 @@ export class LevelBrowser {
 		list.className = "campaign-level-list";
 		list.setAttribute("aria-label", "Campaign levels");
 		let storage: Storage | undefined;
+		let completedCampaignLevels = new Set<string>();
 		try {
 			storage = window.localStorage;
+			completedCampaignLevels = new Set(
+				readProgressProfile(storage).campaignLevelIds,
+			);
 		} catch (error) {
 			onStorageError(
 				error instanceof Error
@@ -130,13 +135,14 @@ export class LevelBrowser {
 			}
 			this.progress.set(level.id, {
 				status,
-				completed: bestTime !== undefined,
+				completed:
+					bestTime !== undefined || completedCampaignLevels.has(level.id),
 				bestTime,
 				perfectClear,
 			});
 			this.renderProgress(
 				status,
-				bestTime !== undefined,
+				bestTime !== undefined || completedCampaignLevels.has(level.id),
 				bestTime,
 				perfectClear,
 			);
@@ -180,6 +186,44 @@ export class LevelBrowser {
 			progress.perfectClear,
 		);
 		this.updateSummary();
+	}
+
+	public reloadProgress(): void {
+		try {
+			const storage = window.localStorage;
+			const completedCampaignLevels = new Set(
+				readProgressProfile(storage).campaignLevelIds,
+			);
+			for (const level of DEFAULT_LEVELS) {
+				const progress = this.progress.get(level.id);
+				if (!progress) continue;
+				const bestTime = readBestTimeSeconds(
+					storage,
+					"",
+					level.difficulty,
+					level.id,
+				);
+				const perfectClear = readPerfectClear(
+					storage,
+					"",
+					level.difficulty,
+					level.id,
+				);
+				progress.completed =
+					bestTime !== undefined || completedCampaignLevels.has(level.id);
+				progress.bestTime = bestTime;
+				progress.perfectClear = perfectClear;
+				this.renderProgress(
+					progress.status,
+					progress.completed,
+					progress.bestTime,
+					progress.perfectClear,
+				);
+			}
+			this.updateSummary();
+		} catch {
+			// Keep the last rendered campaign status if browser storage is unavailable.
+		}
 	}
 
 	private renderProgress(

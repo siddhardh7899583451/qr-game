@@ -36,8 +36,10 @@ export async function resolveInitialLevel(
 			? `Unknown difficulty "${requestedDifficulty}"; Normal selected.`
 			: undefined;
 	const dailyText = createDailyChallengeSeed(date);
+	const dailyDate = date.toISOString().slice(0, 10);
 	const dailySeed = await sanitizeQr(dailyText);
 	const dailyLevel = generateLevel(dailySeed, difficulty);
+	dailyLevel.dailyChallengeDate = dailyDate;
 	const candidate = parameters.get("seed");
 	if (candidate === null) {
 		return {
@@ -55,9 +57,13 @@ export async function resolveInitialLevel(
 		if (isUnsafeDeepLinkSeed(seed.text)) {
 			throw new TypeError("URL seed contains markup or an executable scheme");
 		}
+		const level = generateLevel(seed, difficulty);
+		if (seed.text === dailyText) {
+			level.dailyChallengeDate = dailyDate;
+		}
 		return {
 			seed,
-			level: generateLevel(seed, difficulty),
+			level,
 			fallbackMessage: difficultyMessage,
 		};
 	} catch (error) {

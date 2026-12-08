@@ -8,6 +8,13 @@ import {
 	readPerfectClear as readStoredPerfectClear,
 	savePerfectClear as saveStoredPerfectClear,
 } from "./gameState";
+import {
+	isSupportedBiome,
+	recordCoinCollected,
+	recordGameStarted,
+	recordLevelCompletion,
+	recordPlaytime,
+} from "./progress";
 
 type Direction = "up" | "down" | "left" | "right";
 
@@ -47,6 +54,8 @@ export class MainScene extends Phaser.Scene {
 	private keys: Record<Direction, Phaser.Input.Keyboard.Key[]> | undefined;
 	private elapsedSeconds = 0;
 	private hudUpdateElapsed = 0;
+	private playtimePersistElapsed = 0;
+	private persistedElapsedSeconds = 0;
 	private coinsCollected = 0;
 	private moves = 0;
 	private lastMoveDirection = "";
@@ -126,6 +135,11 @@ export class MainScene extends Phaser.Scene {
 			this.hudUpdateElapsed = 0;
 			this.emitHudUpdate();
 		}
+		this.playtimePersistElapsed += delta;
+		if (this.playtimePersistElapsed >= 5_000) {
+			this.playtimePersistElapsed = 0;
+			this.persistPlaytime();
+		}
 	}
 
 	private readonly handleNewLevel = (event: Event): void => {
@@ -158,6 +172,7 @@ export class MainScene extends Phaser.Scene {
 	};
 
 	private readonly handleShutdown = (): void => {
+		this.persistPlaytime();
 		window.removeEventListener("qr-level", this.handleNewLevel);
 		window.removeEventListener("qr-control", this.handleControl);
 		window.removeEventListener("qr-audio-mute", this.handleAudioMute);
@@ -190,7 +205,9 @@ export class MainScene extends Phaser.Scene {
 				key.reset();
 			}
 		}
-		this.player?.setAcceleration(0, 0).setVelocity(0, 0);
+		if (this.player?.active && this.player.body) {
+			this.player.setAcceleration(0, 0).setVelocity(0, 0);
+		}
 	};
 
 	private readonly handleAudioMute = (event: Event): void => {
@@ -207,8 +224,20 @@ export class MainScene extends Phaser.Scene {
 
 	private loadLevel(level: GeneratedLevel): void {
 		this.level = level;
+		try {
+			recordGameStarted(window.localStorage);
+			this.emitProgressUpdate([]);
+		} catch (error) {
+			this.emitGameError(
+				error instanceof Error
+					? `Game statistics could not be saved: ${error.message}`
+					: "Game statistics could not be saved.",
+			);
+		}
 		this.elapsedSeconds = 0;
 		this.hudUpdateElapsed = 0;
+		this.playtimePersistElapsed = 0;
+		this.persistedElapsedSeconds = 0;
 		this.coinsCollected = 0;
 		this.moves = 0;
 		this.lastMoveDirection = "";
@@ -598,6 +627,15 @@ export class MainScene extends Phaser.Scene {
 				coin.destroy();
 				this.coins.splice(index, 1);
 				this.coinsCollected += 1;
+				try {
+					this.emitProgressUpdate(recordCoinCollected(window.localStorage));
+				} catch (error) {
+					this.emitGameError(
+						error instanceof Error
+							? `Coin statistics could not be saved: ${error.message}`
+							: "Coin statistics could not be saved.",
+					);
+				}
 				this.emitHudUpdate();
 				this.playSound("coin");
 			}
@@ -644,6 +682,7 @@ export class MainScene extends Phaser.Scene {
 			this.completed = true;
 			this.perfectClear = this.coinsCollected === this.level.coins.length;
 			this.player.setVelocity(0, 0);
+			this.persistPlaytime();
 			this.playSound("complete");
 			this.saveBestTime(
 				this.level.hashHex,
@@ -656,6 +695,27 @@ export class MainScene extends Phaser.Scene {
 					this.level.difficulty,
 					this.level.campaignLevelId,
 				);
+			}
+			if (isSupportedBiome(this.level.palette.name)) {
+				try {
+					const newlyEarned = recordLevelCompletion(window.localStorage, {
+						difficulty: this.level.difficulty,
+						biome: this.level.palette.name,
+						elapsedSeconds: this.elapsedSeconds,
+						perfectClear: this.perfectClear,
+						campaignLevelId: this.level.campaignLevelId,
+						dailyDate: this.level.dailyChallengeDate,
+					});
+					this.emitProgressUpdate(newlyEarned);
+				} catch (error) {
+					this.emitGameError(
+						error instanceof Error
+							? `Game statistics could not be saved: ${error.message}`
+							: "Game statistics could not be saved.",
+					);
+				}
+			} else {
+				this.emitGameError("This level uses an unsupported biome palette.");
 			}
 			this.emitHudUpdate();
 		}
@@ -840,6 +900,30 @@ export class MainScene extends Phaser.Scene {
 		window.dispatchEvent(
 			new CustomEvent("qr-game-error", { detail: { message } }),
 		);
+	}
+
+	private emitProgressUpdate(achievementIds: readonly string[]): void {
+		window.dispatchEvent(
+			new CustomEvent("qr-progress-updated", {
+				detail: { achievementIds },
+			}),
+		);
+	}
+
+	private persistPlaytime(): void {
+		const elapsedDelta = this.elapsedSeconds - this.persistedElapsedSeconds;
+		if (!Number.isFinite(elapsedDelta) || elapsedDelta <= 0) return;
+		try {
+			recordPlaytime(window.localStorage, elapsedDelta);
+			this.persistedElapsedSeconds = this.elapsedSeconds;
+			this.emitProgressUpdate([]);
+		} catch (error) {
+			this.emitGameError(
+				error instanceof Error
+					? `Playtime could not be saved: ${error.message}`
+					: "Playtime could not be saved.",
+			);
+		}
 	}
 
 	private emitHudUpdate(): void {

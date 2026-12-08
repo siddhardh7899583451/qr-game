@@ -1,37 +1,41 @@
 # Feature Status
 
-Status after the 2026-12-08 development pass. Features are marked implemented
-only when present in the repository and supported by the verification reported
-in `DEVELOPMENT_LOG.md`.
+Status for the active full-project upgrade. The goal remains in progress; this
+inventory distinguishes implemented work from requirements still outstanding.
 
-| Area                                  | Status                  | Notes                                                                                                           |
-| ------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
-| QR camera scanning                    | Implemented             | Native `BarcodeDetector` with worker fallback.                                                                  |
-| QR image upload                       | Implemented             | Image size and pixel limits; decoded with jsQR.                                                                 |
-| Seed sanitization                     | Implemented             | Payload caps, control-character handling, no automatic URL navigation.                                          |
-| Deterministic generation              | Implemented             | SHA-256 seed and Mulberry32 generator.                                                                          |
-| Solvability                           | Implemented             | BFS reachability; coins and exit remain reachable with hazards blocked.                                         |
-| Difficulty                            | Implemented             | Beginner, Easy, Normal, Hard, Expert, Nightmare.                                                                |
-| Campaign                              | Implemented             | 100 deterministic named levels, search, difficulty filter, completion bar, best-time and perfect-clear display. |
-| Perfect clears                        | Implemented             | Requires all coins; persisted separately by campaign level or seed and difficulty.                              |
-| Hazards                               | Implemented             | Patrol bombs, collision response, respawn, and invulnerability.                                                 |
-| Daily seed                            | Implemented             | Stable UTC date seed; active seed does not change mid-level.                                                    |
-| Best times                            | Implemented             | Locally stored per seed/difficulty or campaign level/difficulty.                                                |
-| Audio                                 | Implemented             | Synthesized effects and mute control.                                                                           |
-| Mobile controls                       | Implemented             | Touch D-pad and responsive layout.                                                                              |
-| PWA and offline shell                 | Implemented             | Vite PWA plugin, app manifest, icons, generated service worker.                                                 |
-| Reduced motion                        | Implemented             | CSS honors `prefers-reduced-motion` for transitions and animations.                                             |
-| Share links and QR                    | Implemented             | Seed and difficulty share URL plus generated QR.                                                                |
-| Input blur handling                   | Present in working tree | Clears held input and caps frame delta; change predated this pass.                                              |
-| Automated verification                | Implemented             | TypeScript, Biome, Knip, and Vitest. 31 tests pass.                                                             |
-| Lives mode                            | Not implemented         | Requires a selectable rules mode and life-state UI.                                                             |
-| Bounce bombs and seekers              | Not implemented         | Current enemy model is deterministic patrol movement.                                                           |
-| One-way tiles and timed doors         | Not implemented         | Generator and collision model currently use binary wall/floor tiles.                                            |
-| Achievements and statistics dashboard | Not implemented         | No profile-level progress schema exists yet.                                                                    |
-| Progress import/export                | Not implemented         | No versioned progress format or safe merge/replace flow exists yet.                                             |
-| Scoring and local leaderboard         | Not implemented         | Only best completion times are stored.                                                                          |
-| Additional biomes and boss levels     | Not implemented         | Four palettes; campaign levels use deterministic generation.                                                    |
-| Level editor and ghost replay         | Not implemented         | No editor or recorded path persistence.                                                                         |
-| Pause menu and onboarding             | Not implemented         | No pause state or first-run walkthrough.                                                                        |
-| Browser/device QA                     | Not run                 | No interactive browser/device session was available.                                                            |
-| Remote deployment                     | Successful              | Pushed to `main`; GitHub Pages run `48038306997` completed successfully.                                        |
+| Area                        | Status          | Notes                                                                                                                                           |
+| --------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| QR camera scanning          | Implemented     | Native `BarcodeDetector` with worker fallback.                                                                                                  |
+| QR image upload             | Implemented     | Pixel/file limits and jsQR decoding.                                                                                                            |
+| Seed/URL security           | Implemented     | Payload validation, control cleanup, unsafe URL seeds rejected.                                                                                 |
+| Deterministic generation    | Implemented     | SHA-256 seed, Mulberry32, BFS solvability and hazard-safe objectives.                                                                           |
+| Difficulty                  | Implemented     | Beginner, Easy, Normal, Hard, Expert, Nightmare.                                                                                                |
+| Campaign                    | Implemented     | 100 levels, search, difficulty filter, progress bar, clears, best times.                                                                        |
+| Perfect clears              | Implemented     | Requires every coin and exit; stored by campaign/seed and difficulty.                                                                           |
+| Hazards                     | Partial         | Deterministic patrol bombs, respawn and invulnerability; no seekers/bounce types.                                                               |
+| Daily seed                  | Implemented     | Same UTC date seed; completion date and current/longest streak persist.                                                                         |
+| Daily results               | Partial         | Daily completion, streak, best time and perfect status; no daily leaderboard.                                                                   |
+| Achievements                | Implemented     | 12 threshold-based achievements with unlock announcements and review list.                                                                      |
+| Statistics                  | Implemented     | Games, clears, perfects, coins, playtime, best time, streaks, biome and difficulty.                                                             |
+| Progress backup             | Implemented     | Versioned JSON export/import, strict validation, confirmed merge/replace, rollback.                                                             |
+| Best-time ranking           | Partial         | Local per-level/per-seed best times; no score ranking or leaderboard table.                                                                     |
+| Mobile layout               | Implemented     | Responsive controls; 390px headless browser layout check had no horizontal overflow.                                                            |
+| Keyboard controls           | Partial         | WASD/arrows and input blur clearing; pause/help/restart/mute shortcuts incomplete.                                                              |
+| Reduced motion              | Implemented     | Styles honor `prefers-reduced-motion`.                                                                                                          |
+| Screen-reader announcements | Partial         | Live HUD and achievement status; hazard/lives/pause announcements remain.                                                                       |
+| PWA/offline shell           | Implemented     | Manifest, service worker and cached build assets.                                                                                               |
+| Offline status/install      | Implemented     | Online/offline notice; install prompt after first clear with dismissal.                                                                         |
+| Social preview/embed        | Implemented     | Open Graph/Twitter image; `?embed=1` retains game and touch controls.                                                                           |
+| Campaign perfect status     | Implemented     | Completion and perfect-clear status persist separately from best times.                                                                         |
+| Automated tests             | Implemented     | `npm run verify`; 42 Vitest tests across 6 files.                                                                                               |
+| Browser smoke checks        | Partial         | Headless Chrome confirmed canvas, search/filter/no-results, mobile width and embed. Camera, offline transition and physical devices not tested. |
+| One-way tiles/timed doors   | Not implemented | Generator still uses binary wall/floor tiles.                                                                                                   |
+| Lives mode                  | Not implemented | Existing hazard behavior remains immediate respawn.                                                                                             |
+| Additional biomes/bosses    | Not implemented | Four palettes; no hand-designed boss levels.                                                                                                    |
+| QR visual underlay          | Not implemented | Original QR module overlay is absent.                                                                                                           |
+| Pause menu/onboarding       | Not implemented | No scene pause menu or first-run walkthrough.                                                                                                   |
+| Share-card result redesign  | Not implemented | Existing share flow creates a link QR, not a result card.                                                                                       |
+| Level editor/ghost replay   | Not implemented | No custom level authoring or path playback.                                                                                                     |
+| Sound packs/seasonal skins  | Not implemented | Synthesized audio and current palettes only.                                                                                                    |
+| Async comparison            | Not implemented | No local result comparison/share workflow beyond seed links.                                                                                    |
+| Remote deployment           | Successful      | Existing main branch deployment passed in run `48038649081`; latest local milestone is not yet pushed.                                          |

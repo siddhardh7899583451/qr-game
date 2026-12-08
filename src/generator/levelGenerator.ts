@@ -48,6 +48,7 @@ export type GeneratedLevel = {
 	hazards: GridPosition[];
 	palette: BiomePalette;
 	campaignLevelId?: string;
+	dailyChallengeDate?: string;
 };
 
 const palettes: BiomePalette[] = [

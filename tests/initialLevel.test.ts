@@ -11,7 +11,16 @@ describe("initial level URL resolution", () => {
 
 		expect(resolved.seed.text).toBe(dailySeed);
 		expect(resolved.level.difficulty).toBe("normal");
+		expect(resolved.level.dailyChallengeDate).toBe("2026-12-08");
 		expect(resolved.fallbackMessage).toBeUndefined();
+	});
+
+	it("keeps the Daily Challenge date on a matching share URL", async () => {
+		const query = new URLSearchParams({ seed: dailySeed, difficulty: "hard" });
+		const resolved = await resolveInitialLevel(`?${query}`, fixedDate);
+
+		expect(resolved.level.dailyChallengeDate).toBe("2026-12-08");
+		expect(resolved.level.difficulty).toBe("hard");
 	});
 
 	it("uses a supported difficulty from the URL for the generated level", async () => {

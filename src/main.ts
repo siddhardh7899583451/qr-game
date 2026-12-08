@@ -10,6 +10,10 @@ if (app === null) {
 	throw new Error("Missing #app root");
 }
 
+if (new URLSearchParams(window.location.search).get("embed") === "1") {
+	app.classList.add("embed-mode");
+}
+
 const heading = document.createElement("header");
 heading.className = "app-header";
 const title = document.createElement("h1");
