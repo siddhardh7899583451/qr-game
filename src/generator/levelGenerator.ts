@@ -216,6 +216,16 @@ export function generateLevel(
 			row[hazard.col] = true;
 		}
 	}
+	while (!canReachObjectives(hazardBlockedWalls, spawn, goal, coins)) {
+		const removed = hazards.pop();
+		if (!removed) {
+			break;
+		}
+		const row = hazardBlockedWalls[removed.row];
+		if (row) {
+			row[removed.col] = false;
+		}
+	}
 	if (!canReachObjectives(hazardBlockedWalls, spawn, goal, coins)) {
 		throw new Error("Generated QR level has no route to its objectives");
 	}
