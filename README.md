@@ -13,7 +13,7 @@ camera, upload a QR image, enter a custom seed, or play the daily challenge.
 - QR image upload and text-seed level generation
 - SHA-256-based deterministic seeds and Mulberry32 procedural generation
 - BFS solvability checks and hazard-safe route verification
-- Five deterministic difficulty levels, from Beginner to Expert
+- Six deterministic difficulty levels, from Beginner to Nightmare
 - Daily challenges, preset seeds, score HUD, coins, hazards, and best-time storage
 - Shareable level URLs and share-card image generation
 - Keyboard, touch, and mobile PWA controls
@@ -56,10 +56,18 @@ Normal.
 | Normal     | Standard count                             |
 | Hard       | Twice the Normal count                     |
 | Expert     | Three times the Normal count, capped at 12 |
+| Nightmare  | Four times the Normal count, capped at 16  |
 
 Hazards stay off the protected route, and every generated level is checked for
 solvability. Best times are stored separately per difficulty; existing
 pre-v1.1.0 Normal best times remain available.
+
+## Campaign / Default Levels
+
+Play 100 built-in levels without scanning a code. Open **Default Levels** in
+the scanner panel to browse the campaign from Easy through Nightmare; each
+entry shows its completion state and best time. Campaign progress is stored
+locally per level and difficulty, separately from free-seed and daily times.
 
 ## Tech Stack
 

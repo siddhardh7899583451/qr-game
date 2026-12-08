@@ -24,7 +24,17 @@ describe("initial level URL resolution", () => {
 		expect(resolved.fallbackMessage).toBeUndefined();
 	});
 
-	it.each(["nightmare", "EXPERT", "expert\u0000"])(
+	it("accepts Nightmare as a supported URL difficulty", async () => {
+		const resolved = await resolveInitialLevel(
+			"?seed=shared-seed&difficulty=nightmare",
+			fixedDate,
+		);
+
+		expect(resolved.level.difficulty).toBe("nightmare");
+		expect(resolved.fallbackMessage).toBeUndefined();
+	});
+
+	it.each(["unknown", "EXPERT", "expert\u0000"])(
 		"reports an unsupported URL difficulty and continues with Normal (%s)",
 		async (difficulty) => {
 			const query = new URLSearchParams({ difficulty }).toString();

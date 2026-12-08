@@ -27,6 +27,7 @@ export const DIFFICULTIES = [
 	{ value: "normal", label: "Normal", hazardMultiplier: 1 },
 	{ value: "hard", label: "Hard", hazardMultiplier: 2 },
 	{ value: "expert", label: "Expert", hazardMultiplier: 3 },
+	{ value: "nightmare", label: "Nightmare", hazardMultiplier: 4 },
 ] as const;
 
 export type Difficulty = (typeof DIFFICULTIES)[number]["value"];
@@ -46,6 +47,7 @@ export type GeneratedLevel = {
 	coins: GridPosition[];
 	hazards: GridPosition[];
 	palette: BiomePalette;
+	campaignLevelId?: string;
 };
 
 const palettes: BiomePalette[] = [
@@ -158,7 +160,7 @@ export function generateLevel(
 		throw new RangeError(`Unsupported difficulty: ${difficulty}`);
 	}
 	const hazardCount = Math.min(
-		12,
+		difficulty === "nightmare" ? 16 : 12,
 		Math.floor(baseHazardCount * profile.hazardMultiplier),
 	);
 	const coins: GridPosition[] = [];

@@ -9,7 +9,11 @@ import {
 	generateLevel,
 	isDifficulty,
 } from "../generator/levelGenerator";
+import type { DefaultLevel } from "../levels/defaultLevels";
 import { sanitizeQr } from "../security/sanitizeQr";
+import { createCompletionDialog } from "./CompletionDialog";
+import { addDpadControls } from "./DpadControls";
+import { LevelBrowser } from "./LevelBrowser";
 import type { QrWorkerResponse } from "./qrWorker";
 
 type BarcodeDetectorLike = {
@@ -22,6 +26,7 @@ type BarcodeDetectorConstructor = new (options?: {
 
 type HudUpdate = {
 	hashHex: string;
+	campaignLevelId?: string;
 	elapsedSeconds: number;
 	coinsCollected: number;
 	coinTotal: number;
@@ -33,13 +38,6 @@ type HudUpdate = {
 const presets = ["MOSS-TRAIL-01", "EMBER-VAULT-02", "TIDAL-ORBIT-03"];
 const MAX_QR_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_QR_IMAGE_PIXELS = 16_777_216;
-const directionButtons = [
-	{ label: "Up", direction: "up" },
-	{ label: "Left", direction: "left" },
-	{ label: "Down", direction: "down" },
-	{ label: "Right", direction: "right" },
-] as const;
-
 export class ScannerOverlay {
 	private readonly root: HTMLElement;
 	private readonly onLevel: (level: GeneratedLevel) => void;
@@ -58,6 +56,7 @@ export class ScannerOverlay {
 	private readonly muteButton: HTMLButtonElement;
 	private readonly completionOverlay: HTMLElement;
 	private readonly completionSummary: HTMLParagraphElement;
+	private readonly levelBrowser: LevelBrowser;
 	private readonly shareDialog: HTMLElement;
 	private readonly shareCanvas: HTMLCanvasElement;
 	private readonly shareUrlInput: HTMLInputElement;
@@ -68,6 +67,7 @@ export class ScannerOverlay {
 	private scanTimer: number | undefined;
 	private waitingForWorker = false;
 	private currentSeed: string | undefined;
+	private currentCampaignLevel: DefaultLevel | undefined;
 	private currentDifficulty = DEFAULT_DIFFICULTY;
 
 	public constructor(
@@ -217,6 +217,10 @@ export class ScannerOverlay {
 		this.feedback.className = "scanner-feedback";
 		this.feedback.setAttribute("role", "status");
 		this.feedback.setAttribute("aria-live", "polite");
+		this.levelBrowser = new LevelBrowser(
+			(level) => void this.playCampaignLevel(level),
+			(message) => this.setFeedback(message),
+		);
 
 		this.hud = document.createElement("p");
 		this.hud.className = "game-hud";
@@ -251,12 +255,17 @@ export class ScannerOverlay {
 			controls,
 			inputForm,
 			presetList,
+			this.levelBrowser.element,
 			this.video,
 			this.feedback,
 			hudRow,
 		);
 		this.root.append(panel);
-		const completion = this.createCompletionOverlay();
+		const completion = createCompletionDialog(
+			() => void this.shareCurrentLevel(),
+			() => this.replayCurrentLevel(),
+			() => this.scanButton.click(),
+		);
 		this.completionOverlay = completion.overlay;
 		this.completionSummary = completion.summary;
 		const share = this.createShareDialog();
@@ -268,11 +277,12 @@ export class ScannerOverlay {
 		window.addEventListener("qr-audio-state", this.handleAudioState);
 		window.addEventListener("qr-audio-error", this.handleAudioError);
 		window.addEventListener("qr-game-error", this.handleGameError);
-		this.createDpad();
+		addDpadControls(this.controlsRoot, () => this.scanButton.click());
 	}
 
 	public openLevel(resolved: ResolvedInitialLevel): void {
 		this.currentSeed = resolved.seed.text;
+		this.currentCampaignLevel = undefined;
 		this.currentDifficulty = resolved.level.difficulty;
 		this.difficultySelect.value = this.currentDifficulty;
 		this.input.value = resolved.seed.text;
@@ -301,6 +311,7 @@ export class ScannerOverlay {
 		window.removeEventListener("qr-game-error", this.handleGameError);
 		this.completionOverlay.remove();
 		this.shareDialog.remove();
+		this.levelBrowser.element.remove();
 	}
 
 	private readonly handleHudUpdate = (event: Event): void => {
@@ -326,6 +337,13 @@ export class ScannerOverlay {
 		);
 		this.completionSummary.textContent = `Time ${minutes}:${seconds} · Coins ${update.coinsCollected}/${update.coinTotal} · Moves ${update.moves}${best}`;
 		this.completionOverlay.hidden = !update.completed;
+		if (update.campaignLevelId !== undefined) {
+			this.levelBrowser.updateProgress(
+				update.campaignLevelId,
+				update.bestTimeSeconds,
+				update.completed,
+			);
+		}
 	};
 
 	private readonly handleAudioState = (event: Event): void => {
@@ -357,52 +375,6 @@ export class ScannerOverlay {
 			this.setFeedback(detail.message);
 		}
 	};
-
-	private createCompletionOverlay(): {
-		overlay: HTMLElement;
-		summary: HTMLParagraphElement;
-	} {
-		const overlay = document.createElement("section");
-		overlay.className = "completion-overlay";
-		overlay.hidden = true;
-		overlay.setAttribute("role", "dialog");
-		overlay.setAttribute("aria-modal", "true");
-		overlay.setAttribute("aria-labelledby", "completion-title");
-
-		const card = document.createElement("div");
-		card.className = "completion-card";
-		const title = document.createElement("h2");
-		title.id = "completion-title";
-		title.textContent = "Level Clear";
-		const summary = document.createElement("p");
-		summary.className = "completion-summary";
-		const actions = document.createElement("div");
-		actions.className = "completion-actions";
-		const share = document.createElement("button");
-		share.type = "button";
-		share.textContent = "Share Level Link / QR";
-		share.addEventListener("click", () => {
-			void this.shareCurrentLevel();
-		});
-		const replay = document.createElement("button");
-		replay.type = "button";
-		replay.textContent = "Replay";
-		replay.addEventListener("click", () => {
-			void this.submitPayload(this.currentSeed ?? this.input.value);
-		});
-		const nextQr = document.createElement("button");
-		nextQr.type = "button";
-		nextQr.textContent = "Scan Next QR";
-		nextQr.addEventListener("click", () => {
-			overlay.hidden = true;
-			this.scanButton.click();
-		});
-		actions.append(share, replay, nextQr);
-		card.append(title, summary, actions);
-		overlay.append(card);
-		document.body.append(overlay);
-		return { overlay, summary };
-	}
 
 	private createShareDialog(): {
 		dialog: HTMLElement;
@@ -682,6 +654,7 @@ export class ScannerOverlay {
 			const sanitized = await sanitizeQr(payload);
 			const level = generateLevel(sanitized, this.currentDifficulty);
 			this.currentSeed = sanitized.text;
+			this.currentCampaignLevel = undefined;
 			this.onLevel(level);
 			this.input.value = sanitized.text;
 			this.shareButton.disabled = false;
@@ -696,6 +669,41 @@ export class ScannerOverlay {
 					: "Unable to generate this level.",
 			);
 		}
+	}
+
+	private async playCampaignLevel(entry: DefaultLevel): Promise<void> {
+		try {
+			const sanitized = await sanitizeQr(entry.seed);
+			const level = {
+				...generateLevel(sanitized, entry.difficulty),
+				campaignLevelId: entry.id,
+			};
+			this.currentSeed = sanitized.text;
+			this.currentCampaignLevel = entry;
+			this.currentDifficulty = entry.difficulty;
+			this.difficultySelect.value = entry.difficulty;
+			this.input.value = sanitized.text;
+			this.onLevel(level);
+			this.shareButton.disabled = false;
+			this.completionOverlay.hidden = true;
+			this.setFeedback(
+				`Playing ${entry.name} · ${entry.difficulty} campaign level.`,
+			);
+		} catch (error) {
+			this.setFeedback(
+				error instanceof Error
+					? error.message
+					: "Unable to generate this campaign level.",
+			);
+		}
+	}
+
+	private replayCurrentLevel(): void {
+		if (this.currentCampaignLevel !== undefined) {
+			void this.playCampaignLevel(this.currentCampaignLevel);
+			return;
+		}
+		void this.submitPayload(this.currentSeed ?? this.input.value);
 	}
 
 	private setFeedback(message: string): void {
@@ -713,40 +721,5 @@ export class ScannerOverlay {
 			.toString()
 			.padStart(2, "0");
 		return `${minutes}:${remainingSeconds}`;
-	}
-
-	private createDpad(): void {
-		const dpad = document.createElement("div");
-		dpad.className = "dpad";
-		dpad.setAttribute("aria-label", "Touch movement controls");
-		for (const { label, direction } of directionButtons) {
-			const button = document.createElement("button");
-			button.type = "button";
-			button.textContent = label;
-			button.setAttribute("aria-label", `Move ${label.toLowerCase()}`);
-			button.addEventListener("pointerdown", (event) => {
-				event.preventDefault();
-				button.setPointerCapture(event.pointerId);
-				this.dispatchControl(direction, true);
-			});
-			const stop = (): void => this.dispatchControl(direction, false);
-			button.addEventListener("pointerup", stop);
-			button.addEventListener("pointercancel", stop);
-			button.addEventListener("lostpointercapture", stop);
-			dpad.append(button);
-		}
-
-		const scanNew = document.createElement("button");
-		scanNew.type = "button";
-		scanNew.className = "scan-new-button";
-		scanNew.textContent = "Scan New QR";
-		scanNew.addEventListener("click", () => this.scanButton.click());
-		this.controlsRoot.append(dpad, scanNew);
-	}
-
-	private dispatchControl(direction: string, pressed: boolean): void {
-		window.dispatchEvent(
-			new CustomEvent("qr-control", { detail: { direction, pressed } }),
-		);
 	}
 }

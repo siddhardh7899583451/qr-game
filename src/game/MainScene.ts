@@ -11,6 +11,7 @@ type Direction = "up" | "down" | "left" | "right";
 
 type HudUpdate = {
 	hashHex: string;
+	campaignLevelId?: string;
 	elapsedSeconds: number;
 	coinsCollected: number;
 	coinTotal: number;
@@ -172,7 +173,11 @@ export class MainScene extends Phaser.Scene {
 		this.coinsCollected = 0;
 		this.moves = 0;
 		this.lastMoveDirection = "";
-		this.bestTimeSeconds = this.readBestTime(level.hashHex, level.difficulty);
+		this.bestTimeSeconds = this.readBestTime(
+			level.hashHex,
+			level.difficulty,
+			level.campaignLevelId,
+		);
 		this.invulnerabilityMs = 0;
 		this.completed = false;
 		this.coins = [];
@@ -427,7 +432,11 @@ export class MainScene extends Phaser.Scene {
 			this.completed = true;
 			this.player.setVelocity(0, 0);
 			this.playSound("complete");
-			this.saveBestTime(this.level.hashHex, this.level.difficulty);
+			this.saveBestTime(
+				this.level.hashHex,
+				this.level.difficulty,
+				this.level.campaignLevelId,
+			);
 			this.emitHudUpdate();
 		}
 	}
@@ -463,9 +472,15 @@ export class MainScene extends Phaser.Scene {
 	private readBestTime(
 		hashHex: string,
 		difficulty: GeneratedLevel["difficulty"],
+		campaignLevelId?: string,
 	): number | undefined {
 		try {
-			return readBestTimeSeconds(window.localStorage, hashHex, difficulty);
+			return readBestTimeSeconds(
+				window.localStorage,
+				hashHex,
+				difficulty,
+				campaignLevelId,
+			);
 		} catch (error) {
 			this.emitGameError(
 				error instanceof Error
@@ -479,6 +494,7 @@ export class MainScene extends Phaser.Scene {
 	private saveBestTime(
 		hashHex: string,
 		difficulty: GeneratedLevel["difficulty"],
+		campaignLevelId?: string,
 	): void {
 		if (
 			this.bestTimeSeconds !== undefined &&
@@ -489,7 +505,7 @@ export class MainScene extends Phaser.Scene {
 		this.bestTimeSeconds = this.elapsedSeconds;
 		try {
 			window.localStorage.setItem(
-				getBestTimeStorageKey(hashHex, difficulty),
+				getBestTimeStorageKey(hashHex, difficulty, campaignLevelId),
 				this.elapsedSeconds.toFixed(3),
 			);
 		} catch (error) {
@@ -574,6 +590,7 @@ export class MainScene extends Phaser.Scene {
 		}
 		const update: HudUpdate = {
 			hashHex: this.level.hashHex,
+			campaignLevelId: this.level.campaignLevelId,
 			elapsedSeconds: this.elapsedSeconds,
 			coinsCollected: this.coinsCollected,
 			coinTotal: this.level.coins.length,

@@ -24,7 +24,11 @@ export function createHazardRespawnState(
 export function getBestTimeStorageKey(
 	hashHex: string,
 	difficulty: Difficulty,
+	campaignLevelId?: string,
 ): string {
+	if (campaignLevelId !== undefined) {
+		return `qr-game-best-level-${campaignLevelId}-${difficulty}`;
+	}
 	return `qr-game-best-${hashHex}-${difficulty}`;
 }
 
@@ -32,11 +36,14 @@ export function readBestTimeSeconds(
 	storage: Pick<Storage, "getItem">,
 	hashHex: string,
 	difficulty: Difficulty,
+	campaignLevelId?: string,
 ): number | undefined {
-	const tierValue = storage.getItem(getBestTimeStorageKey(hashHex, difficulty));
+	const tierValue = storage.getItem(
+		getBestTimeStorageKey(hashHex, difficulty, campaignLevelId),
+	);
 	const saved =
 		tierValue ??
-		(difficulty === "normal"
+		(campaignLevelId === undefined && difficulty === "normal"
 			? storage.getItem(`qr-game-best-${hashHex}`)
 			: null);
 	if (saved === null) {

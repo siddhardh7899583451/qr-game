@@ -31,7 +31,7 @@ describe("QR level generation", () => {
 		);
 	});
 
-	it("generates deterministic, solvable levels with five ordered difficulties", async () => {
+	it("generates deterministic, solvable levels with every ordered difficulty", async () => {
 		const sanitized = await sanitizeQr("difficulty-scaling-seed");
 		const levels = DIFFICULTIES.map(({ value }) =>
 			generateLevel(sanitized, value),
@@ -42,10 +42,12 @@ describe("QR level generation", () => {
 			DIFFICULTIES.map(({ value }) => value),
 		);
 		expect(hazardCounts[0]).toBe(0);
-		expect(hazardCounts[1]).toBeLessThanOrEqual(hazardCounts[2] ?? 0);
-		expect(hazardCounts[2]).toBeLessThanOrEqual(hazardCounts[3] ?? 0);
-		expect(hazardCounts[3]).toBeLessThanOrEqual(hazardCounts[4] ?? 0);
-		expect(hazardCounts[4]).toBeGreaterThan(hazardCounts[2] ?? 0);
+		for (let index = 1; index < hazardCounts.length; index += 1) {
+			expect(hazardCounts[index]).toBeGreaterThanOrEqual(
+				hazardCounts[index - 1] ?? 0,
+			);
+		}
+		expect(hazardCounts.at(-1)).toBeLessThanOrEqual(16);
 
 		for (const level of levels) {
 			expect(generateLevel(sanitized, level.difficulty)).toEqual(level);
@@ -58,6 +60,26 @@ describe("QR level generation", () => {
 			}
 			expect(isSolvable(wallsWithHazards, level.spawn, level.goal)).toBe(true);
 		}
+	});
+
+	it("uses the documented difficulty multipliers and Nightmare hazard cap", async () => {
+		expect(
+			DIFFICULTIES.map(({ value, hazardMultiplier }) => [
+				value,
+				hazardMultiplier,
+			]),
+		).toEqual([
+			["beginner", 0],
+			["easy", 0.5],
+			["normal", 1],
+			["hard", 2],
+			["expert", 3],
+			["nightmare", 4],
+		]);
+
+		const sanitized = await sanitizeQr(`hazard-cap-${"x".repeat(180)}`);
+		expect(generateLevel(sanitized, "expert").hazards).toHaveLength(12);
+		expect(generateLevel(sanitized, "nightmare").hazards).toHaveLength(16);
 	});
 
 	it("keeps a hazard-free route for 20 diverse QR payloads", async () => {

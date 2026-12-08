@@ -58,4 +58,26 @@ describe("difficulty best times", () => {
 		values.set(normalKey, "30.25");
 		expect(readBestTimeSeconds(storage, "shared-hash", "normal")).toBe(30.25);
 	});
+
+	it("stores campaign results by level id and difficulty, including Nightmare", () => {
+		const values = new Map<string, string>([
+			["qr-game-best-level-level-091-nightmare", "18.75"],
+		]);
+		const storage = {
+			getItem: (key: string) => values.get(key) ?? null,
+		};
+
+		expect(getBestTimeStorageKey("", "nightmare", "level-091")).toBe(
+			"qr-game-best-level-level-091-nightmare",
+		);
+		expect(
+			readBestTimeSeconds(storage, "unused-hash", "nightmare", "level-091"),
+		).toBe(18.75);
+		expect(
+			readBestTimeSeconds(storage, "unused-hash", "nightmare", "level-092"),
+		).toBeUndefined();
+		expect(
+			readBestTimeSeconds(storage, "shared-hash", "normal", "level-001"),
+		).toBeUndefined();
+	});
 });
