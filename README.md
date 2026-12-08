@@ -24,8 +24,10 @@ camera, upload a QR image, enter a custom seed, or play the daily challenge.
 - JSON progress backup/restore with schema validation and explicit merge or
   replace confirmation
 - Shareable level URLs and share-card image generation
-- Keyboard, touch, and mobile PWA controls
-- Reduced-motion support and accessible status announcements
+- Keyboard, touch, pause menu, first-run onboarding, and mobile PWA controls
+- Optional 3-life mode (`?mode=lives`) alongside default unlimited respawns
+- Run scoring (`S`/`A`/`B`/`C` ranks) and local top-25 rankings with Daily filter
+- Reduced-motion support and accessible status announcements for HUD, hazards, lives, and pause
 - Offline status, install prompt after a first clear, and `?embed=1` presentation
 - Defensive payload limits, control-character sanitization, and no automatic URL navigation
 
@@ -46,6 +48,10 @@ QR URLs are displayed as data only: they are never opened automatically.
 | ------------------ | --------------------------------- |
 | Move               | WASD or arrow keys                |
 | Move on mobile     | On-screen directional buttons     |
+| Pause / Resume     | `P` or `Esc` (or Pause button)    |
+| Restart Level      | `R`                               |
+| Mute / Unmute      | `M` (or Mute Audio button)        |
+| Help / Onboarding  | `H` or `?` (or Help button)       |
 | Start camera       | Scan Camera                       |
 | Upload a code      | Upload QR Image                   |
 | Generate from text | Enter a seed and select Play Seed |

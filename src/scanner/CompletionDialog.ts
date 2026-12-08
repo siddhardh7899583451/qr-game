@@ -1,6 +1,8 @@
 export type CompletionDialogElements = {
 	overlay: HTMLElement;
+	title: HTMLHeadingElement;
 	summary: HTMLParagraphElement;
+	replayButton: HTMLButtonElement;
 };
 
 export function createCompletionDialog(
@@ -43,5 +45,5 @@ export function createCompletionDialog(
 	card.append(title, summary, actions);
 	overlay.append(card);
 	document.body.append(overlay);
-	return { overlay, summary };
+	return { overlay, title, summary, replayButton: replay };
 }

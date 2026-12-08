@@ -21,30 +21,24 @@ backup was created outside the repo at
 - These changes were pushed to `main`; the most recent deployed baseline at
   that point was `293b93b`, and Pages workflow `48038649081` succeeded.
 
-## Latest verified and deployed milestone
+## Latest verified milestone
 
-- Versioned local profile stats for attempts, clears, perfect clears, playtime,
-  coins, best time, difficulty, biome, campaign IDs, daily dates, and QR scans.
-- Twelve condition-based achievements, including first clear/perfect, 10/50
-  clears, all 100 campaign levels, Nightmare thresholds, daily streaks, coin
-  and valid QR scan thresholds. Unlock notifications and a review list are in
-  the UI. Imported achievement claims must be supported by the imported stats.
-- Daily completion and UTC streak tracking, daily seed status, and stable date
-  tagging across initial URLs and difficulty changes.
-- Versioned JSON progress export/import with size/schema/key/value validation,
-  explicit merge/replace confirmation, and rollback if storage writes fail.
-- Online/offline notice, install prompt after a first clear with dismissal,
-  Open Graph/Twitter preview image, and `?embed=1` presentation.
-- Focused progress and daily tests; README, feature status, development log, and
-  handoff have been updated.
+- Optional 3-life mode (`?mode=lives` share links, pure `applyHazardHit` helper,
+  game-over handling, and preserved unlimited-respawn default).
+- Scene Pause menu, first-run How to Play onboarding modal, keyboard shortcuts
+  (`P`/`Esc`, `R`, `M`, `H`/`?`), and live screen-reader announcements for hazard
+  hits, lives remaining, and pause/resume.
+- Run scoring (`S`/`A`/`B`/`C` ranks) and a top-25 local rankings leaderboard
+  with a Daily filter, integrated with JSON progress export/import validation.
+- Earlier pushed milestone (`a7fe935`): versioned local profile stats, 12
+  achievements, daily UTC streak tracking, JSON backup/rollback, online/offline
+  notice, install prompt, social preview image, and `?embed=1` presentation.
 
 ## Still outstanding from the full prompt
 
-Lives mode; bounce bombs and seekers; one-way tiles and timed doors; scoring and
-leaderboards; additional biome art and curated boss levels; animated effects,
-QR visual underlay, richer share cards, pause/help/onboarding, and additional
-keyboard/mobile refinements; screen-reader announcements for every listed
-event; ghost replay and level editor; asynchronous result comparison; sound
+Bounce bombs and seekers; one-way tiles and timed doors; additional biome art
+and curated boss levels; animated effects, QR visual underlay, and richer share
+cards; ghost replay and level editor; asynchronous result comparison; sound
 packs and seasonal skins; full physical-device/camera/offline QA. Details are
 maintained in `FEATURE_STATUS.md` and the ready-to-paste AI prompt is in
 `HANDOFF.md`. This goal remains active.
@@ -52,25 +46,21 @@ maintained in `FEATURE_STATUS.md` and the ready-to-paste AI prompt is in
 ## Architecture and dependencies
 
 The work extends `gameState`, `MainScene`, initial-level metadata, the campaign
-browser, and the existing DOM scanner UI. New profile logic lives in
-`src/game/progress.ts`. No dependency was added or removed. The current local
-milestone modifies `README.md`, `FEATURE_STATUS.md`, `HANDOFF.md`,
-`DEVELOPMENT_LOG.md`, `FINAL_PROJECT_REPORT.md`, `index.html`, `src/game/`,
-`src/generator/levelGenerator.ts`, `src/main.ts`, `src/scanner/`, `src/style.css`,
-and tests; it adds `public/social-preview.png`, `src/game/progress.ts`, and
-`tests/progress.test.ts`.
+browser, and the existing DOM scanner UI. New modules live in
+`src/game/progress.ts`, `src/game/scoring.ts`, and `src/scanner/OverlayDialogs.ts`.
+No dependency was added or removed.
 
 ## Verification and browser observations
 
-- `npm.cmd run verify`: passed; TypeScript, Biome, Knip, and 43 tests across 6
+- `npm.cmd run verify`: passed; TypeScript, Biome, Knip, and 48 tests across 7
   files.
-- `npm.cmd run build`: passed; main JS 1,420.20 KB (394.52 KB gzip), PWA
+- `npm.cmd run build`: passed; main JS 1,435.83 KB (398.32 KB gzip), PWA
   manifest/service worker generated, 16 precache entries.
 - `git diff --check`: passed.
-- Headless Chrome at a 390 CSS-pixel mobile viewport showed no horizontal
-  overflow, a Phaser canvas, working campaign search, 10 Nightmare results,
-  and useful no-match feedback. `?embed=1` showed the game and D-pad without
-  scanner/title UI.
+- Headless Chrome CDP smoke check confirmed first-run onboarding modal,
+  390 CSS-pixel mobile viewport with no horizontal overflow, `?mode=lives` toggle
+  and `Lives 3/3` HUD, Pause/Resume and keyboard shortcuts (`P`, `Esc`, `M`, `H`),
+  Local Rankings UI, `?embed=1` layout, and zero runtime exceptions.
 - No physical phone, camera scan, offline transition, or frame-rate benchmark
   was run. The large main bundle remains an optimization opportunity.
 

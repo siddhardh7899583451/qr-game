@@ -182,6 +182,24 @@ select:focus-visible {
 	background: #18181b;
 }
 
+.lives-mode-control {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 36px;
+	cursor: pointer;
+}
+
+.lives-mode-control input {
+	width: 18px;
+	height: 18px;
+	min-height: auto;
+	margin: 0;
+	padding: 0;
+	accent-color: #7c3aed;
+}
+
 .preset-list {
 	display: flex;
 	grid-column: 1 / -1;
@@ -448,7 +466,69 @@ select:focus-visible {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: 0.75rem;
+}
+
+.hud-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.45rem;
+}
+
+.hud-action-button,
+.mute-button {
+	min-height: 36px;
+	padding: 0.35rem 0.65rem;
+	font-size: 0.8rem;
+}
+
+.rankings-heading {
+	margin: 0.75rem 0 0.25rem;
+	font-size: 0.9rem;
+	color: #fafafa;
+}
+
+.rankings-filter {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	font-size: 0.8rem;
+	color: #d4d4d8;
+	cursor: pointer;
+}
+
+.rankings-filter input {
+	width: 16px;
+	height: 16px;
+	accent-color: #7c3aed;
+}
+
+.rankings-list {
+	margin: 0.35rem 0 0.65rem;
+	padding-left: 1.25rem;
+	display: grid;
+	gap: 0.25rem;
+	font-size: 0.78rem;
+	color: #e4e4e7;
+	font-variant-numeric: tabular-nums;
+}
+
+.rankings-empty {
+	list-style: none;
+	margin-left: -1.25rem;
+	color: #a1a1aa;
+}
+
+.help-list {
+	margin: 0.75rem 0 1.25rem;
+	padding-left: 1.25rem;
+	text-align: left;
+	color: #d4d4d8;
+	line-height: 1.5;
+	display: grid;
+	gap: 0.45rem;
+	font-size: 0.9rem;
 }
 
 .hud-content {

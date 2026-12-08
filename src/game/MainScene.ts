@@ -2,7 +2,9 @@ import Phaser from "phaser";
 import type { GeneratedLevel } from "../generator/levelGenerator";
 import type { GridPosition } from "../generator/solvability";
 import {
+	applyHazardHit,
 	createHazardRespawnState,
+	DEFAULT_LIVES,
 	getBestTimeStorageKey,
 	readBestTimeSeconds,
 	readPerfectClear as readStoredPerfectClear,
@@ -15,6 +17,7 @@ import {
 	recordLevelCompletion,
 	recordPlaytime,
 } from "./progress";
+import { calculateLevelScore, type RankGrade } from "./scoring";
 
 type Direction = "up" | "down" | "left" | "right";
 
@@ -29,6 +32,8 @@ type EnemyPatrol = {
 type HudUpdate = {
 	hashHex: string;
 	campaignLevelId?: string;
+	dailyChallengeDate?: string;
+	difficulty: GeneratedLevel["difficulty"];
 	elapsedSeconds: number;
 	coinsCollected: number;
 	coinTotal: number;
@@ -36,6 +41,10 @@ type HudUpdate = {
 	bestTimeSeconds: number | undefined;
 	completed: boolean;
 	perfectClear: boolean;
+	failed: boolean;
+	livesRemaining?: number;
+	score?: number;
+	rank?: RankGrade;
 };
 
 const TILE_SIZE = 24;
@@ -63,6 +72,11 @@ export class MainScene extends Phaser.Scene {
 	private invulnerabilityMs = 0;
 	private completed = false;
 	private perfectClear = false;
+	private failed = false;
+	private livesRemaining: number | undefined;
+	private runScore: number | undefined;
+	private runRank: RankGrade | undefined;
+	private paused = false;
 	private muted = false;
 	private audioContext: AudioContext | undefined;
 
@@ -99,6 +113,7 @@ export class MainScene extends Phaser.Scene {
 		window.addEventListener("qr-level", this.handleNewLevel);
 		window.addEventListener("qr-control", this.handleControl);
 		window.addEventListener("qr-audio-mute", this.handleAudioMute);
+		window.addEventListener("qr-pause-toggle", this.handlePauseToggle);
 		document.addEventListener("visibilitychange", this.handleVisibilityChange);
 		window.addEventListener("blur", this.handleInputBlur);
 		this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
@@ -113,7 +128,13 @@ export class MainScene extends Phaser.Scene {
 	}
 
 	public update(_time: number, delta: number): void {
-		if (document.hidden || !this.level || !this.player || this.completed) {
+		if (
+			document.hidden ||
+			!this.level ||
+			!this.player ||
+			this.completed ||
+			this.paused
+		) {
 			return;
 		}
 		// Avoid a large movement/timer jump after a stalled frame or background tab.
@@ -176,6 +197,7 @@ export class MainScene extends Phaser.Scene {
 		window.removeEventListener("qr-level", this.handleNewLevel);
 		window.removeEventListener("qr-control", this.handleControl);
 		window.removeEventListener("qr-audio-mute", this.handleAudioMute);
+		window.removeEventListener("qr-pause-toggle", this.handlePauseToggle);
 		document.removeEventListener(
 			"visibilitychange",
 			this.handleVisibilityChange,
@@ -222,6 +244,28 @@ export class MainScene extends Phaser.Scene {
 		this.emitAudioState();
 	};
 
+	private readonly handlePauseToggle = (event: Event): void => {
+		if (!(event instanceof CustomEvent) || this.completed) {
+			return;
+		}
+		const detail = event.detail as { paused?: unknown };
+		const nextPaused =
+			typeof detail.paused === "boolean" ? detail.paused : !this.paused;
+		if (nextPaused === this.paused) {
+			return;
+		}
+		this.paused = nextPaused;
+		if (this.paused) {
+			this.handleInputBlur();
+			this.physics.world.pause();
+			this.emitAnnouncement("Game paused.");
+		} else {
+			this.physics.world.resume();
+			this.emitAnnouncement("Game resumed.");
+		}
+		this.emitPauseState();
+	};
+
 	private loadLevel(level: GeneratedLevel): void {
 		this.level = level;
 		try {
@@ -253,6 +297,13 @@ export class MainScene extends Phaser.Scene {
 		);
 		this.invulnerabilityMs = 0;
 		this.completed = false;
+		this.failed = false;
+		this.runScore = undefined;
+		this.runRank = undefined;
+		this.paused = false;
+		this.physics.world.resume();
+		this.emitPauseState();
+		this.livesRemaining = level.livesMode ? DEFAULT_LIVES : undefined;
 		this.coins = [];
 		this.enemies = [];
 
@@ -660,12 +711,29 @@ export class MainScene extends Phaser.Scene {
 				this.player.y,
 				this.level.palette.hazard,
 			);
+			this.playSound("hazard");
+			const hit = applyHazardHit(this.livesRemaining);
+			this.livesRemaining = hit.livesRemaining;
+			if (hit.failed) {
+				this.failed = true;
+				this.completed = true;
+				this.player.setVelocity(0, 0);
+				this.persistPlaytime();
+				this.emitAnnouncement("Hazard hit. Out of lives. Game over.");
+				this.emitHudUpdate();
+				return;
+			}
 			const respawn = createHazardRespawnState(this.level.spawn);
 			const spawn = this.tileCenter(respawn.spawn);
 			this.player.setPosition(spawn.x, spawn.y);
 			this.player.setVelocity(0, 0);
 			this.invulnerabilityMs = respawn.invulnerabilityMs;
-			this.playSound("hazard");
+			this.emitAnnouncement(
+				hit.livesRemaining === undefined
+					? "Hazard hit. Respawned at start."
+					: `Hazard hit. ${hit.livesRemaining} of ${DEFAULT_LIVES} lives remaining.`,
+			);
+			this.emitHudUpdate();
 		}
 
 		const goal = this.tileCenter(this.level.goal);
@@ -680,7 +748,20 @@ export class MainScene extends Phaser.Scene {
 		) {
 			this.burstParticles(goal.x, goal.y, this.level.palette.goal);
 			this.completed = true;
+			this.failed = false;
 			this.perfectClear = this.coinsCollected === this.level.coins.length;
+			const scoreResult = calculateLevelScore({
+				difficulty: this.level.difficulty,
+				elapsedSeconds: this.elapsedSeconds,
+				coinsCollected: this.coinsCollected,
+				coinTotal: this.level.coins.length,
+				moves: this.moves,
+				perfectClear: this.perfectClear,
+				livesMode: this.level.livesMode,
+				livesRemaining: this.livesRemaining,
+			});
+			this.runScore = scoreResult.score;
+			this.runRank = scoreResult.rank;
 			this.player.setVelocity(0, 0);
 			this.persistPlaytime();
 			this.playSound("complete");
@@ -888,6 +969,12 @@ export class MainScene extends Phaser.Scene {
 		);
 	}
 
+	private emitPauseState(): void {
+		window.dispatchEvent(
+			new CustomEvent("qr-pause-state", { detail: { paused: this.paused } }),
+		);
+	}
+
 	private emitAudioError(error: unknown): void {
 		const message =
 			error instanceof Error ? error.message : "Audio playback is unavailable.";
@@ -899,6 +986,12 @@ export class MainScene extends Phaser.Scene {
 	private emitGameError(message: string): void {
 		window.dispatchEvent(
 			new CustomEvent("qr-game-error", { detail: { message } }),
+		);
+	}
+
+	private emitAnnouncement(message: string): void {
+		window.dispatchEvent(
+			new CustomEvent("qr-game-announce", { detail: { message } }),
 		);
 	}
 
@@ -933,6 +1026,8 @@ export class MainScene extends Phaser.Scene {
 		const update: HudUpdate = {
 			hashHex: this.level.hashHex,
 			campaignLevelId: this.level.campaignLevelId,
+			dailyChallengeDate: this.level.dailyChallengeDate,
+			difficulty: this.level.difficulty,
 			elapsedSeconds: this.elapsedSeconds,
 			coinsCollected: this.coinsCollected,
 			coinTotal: this.level.coins.length,
@@ -940,6 +1035,10 @@ export class MainScene extends Phaser.Scene {
 			bestTimeSeconds: this.bestTimeSeconds,
 			completed: this.completed,
 			perfectClear: this.perfectClear,
+			failed: this.failed,
+			...(this.level.livesMode ? { livesRemaining: this.livesRemaining } : {}),
+			...(this.runScore !== undefined ? { score: this.runScore } : {}),
+			...(this.runRank !== undefined ? { rank: this.runRank } : {}),
 		};
 		window.dispatchEvent(new CustomEvent("qr-game-hud", { detail: update }));
 	}

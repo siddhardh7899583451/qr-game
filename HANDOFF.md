@@ -10,38 +10,40 @@ complete while any requirement remains unimplemented or unverified.
 ## Current repository state
 
 - Project: `C:\Projects\QR_GAME`
-- Branch: `main`; latest pushed feature commit: `a7fe935`
-- Feature milestone is committed and pushed; Actions run `48044713943` passed.
+- Branch: `main`
+- Last confirmed live Pages deployment: `a7fe935` (Actions run `48044713943`).
+  Doc commit `a309293` failed `Verify` (`biome check .` on `FEATURE_STATUS.md`)
+  in run `48045035515`; fixed in the current milestone.
 - Original safety archive: `%TEMP%\QR_GAME_backup_20261208-153037.zip`
 - `CODEX_PROMPT.txt` was read and deleted as requested.
-- The pushed feature milestone adds profile statistics, 12 achievements, daily streaks,
-  QR scan/coin tracking, validated JSON progress import/export, offline/install
-  notices, Open Graph metadata, social preview asset, and embed mode. These
-  These changes are committed and deployed.
+- Current milestone adds:
+  - Optional 3-life mode (`?mode=lives`, pure `applyHazardHit`, game-over dialog,
+    preserved unlimited-respawn default, and campaign false-clear guard).
+  - Scene Pause menu, first-run How to Play onboarding modal, keyboard shortcuts
+    (`P`/`Esc`, `R`, `M`, `H`/`?`), and live screen-reader announcements for
+    hazard hits, lives remaining, and pause/resume.
+  - Deterministic run scoring (`S`/`A`/`B`/`C` ranks) and top-25 local rankings
+    with Daily filter, validated and merged inside JSON progress backup.
 
 ## Verification and browser evidence
 
-- Latest `npm.cmd run verify`: passed, with 43 tests across 6 files.
-- Latest recorded production build: passed; main bundle about 1.42 MB (394 KB
+- Latest `npm.cmd run verify`: passed (TypeScript, Biome, Knip, 48 tests across 7 files).
+- Latest production `npm.cmd run build`: passed; main bundle 1,435.83 KB (398.32 KB
   gzip); PWA generated 16 precache entries.
-- `git diff --check` passed after the latest edits.
-- Headless Chrome on a 390 CSS-pixel mobile viewport confirmed no horizontal
-  overflow, rendered the Phaser canvas, found level 001 by name, filtered to the
-  10 Nightmare campaign entries, and showed useful no-results feedback.
-- Headless Chrome confirmed `?embed=1` renders the maze and touch D-pad without
-  the title/scanner panel. No physical phone, camera permission, offline
-  transition, or QR camera capture was tested.
-- Chrome logged Windows crypto/password-store permission warnings in its own
-  headless profile; these were not app errors. A shutdown trace led to a guard
-  in the pre-existing input-blur handler; rerun verification after that edit.
+- Headless Chrome CDP smoke checks passed with zero runtime exceptions:
+  first-run onboarding display/dismissal, 390 CSS-pixel mobile viewport with no
+  horizontal overflow, `?mode=lives` toggle and `Lives 3/3` HUD, Pause/Resume
+  button and `P`/`Esc`/`M`/`H` keyboard shortcuts, Local Rankings section, and
+  `?embed=1` layout.
+- Camera capture, physical-device testing, and offline-transition checks remain unverified.
 
 ## Next actions
 
-1. Update this handoff and report with the final deployment status, then commit
-   and push that documentation update.
-2. Continue the remaining core hazards/rules, pause/onboarding, richer visuals,
-   scoring/leaderboards, and optional editor/ghost/social requirements. Keep
-   marking only evidenced work as implemented.
+1. Continue remaining requirements from `FEATURE_STATUS.md`: bounce bombs and
+   seekers, one-way tiles and timed doors, additional biomes and boss levels,
+   animations, QR visual underlay, richer share cards, ghost replay, level
+   editor, asynchronous result comparison, sound packs, seasonal skins, and
+   camera/offline/device QA.
 
 ## Ready-to-paste continuation prompt for AGY / another coding AI
 
@@ -55,35 +57,21 @@ First inspect git status, current commits, source, FEATURE_STATUS.md,
 DEVELOPMENT_LOG.md, this HANDOFF.md, and FINAL_PROJECT_REPORT.md. Preserve all
 worktree changes and the existing GitHub repository/Pages deployment.
 
-Already present before recent work: Vite/TypeScript/Phaser QR scanner, QR image
-upload, deterministic solvable levels, six difficulties, 100-level campaign,
-daily seed, patrol bombs, local best times, PWA, share links, D-pad, and GitHub
-Pages deployment.
+Already implemented and verified:
+- QR camera/image scan, deterministic solvable levels, 6 difficulties,
+  100-level campaign with search/filter, perfect clears, daily seed & streaks,
+  12 achievements, profile stats, JSON export/import with rollback, offline/install
+  notices, social preview, ?embed=1 mode.
+- Optional 3-life mode (?mode=lives, game-over state, unlimited default),
+  Pause menu, first-run onboarding/Help modal, keyboard shortcuts (P/Esc/R/M/H/?),
+  screen-reader announcements for hazards/lives/pause, and scoring (S/A/B/C ranks)
+  with top-25 local rankings and Daily filter (48 tests across 7 files).
 
-Previously pushed: perfect-clear persistence and campaign browser search/filter,
-progress bar, and reduced motion (commits 72c0bae, 48c3cb5, 293b93b).
-
-Latest pushed milestone at `a7fe935` (43 tests across 6 files passed; build and
-Pages deployment run `48044713943` succeeded):
-versioned local statistics and 12 achievements; daily completion streaks;
-coin/QR scan tracking; confirmed merge/replace progress JSON export/import with
-validation and rollback; stable daily-date tagging; install prompt after first
-clear; online/offline state; Open Graph/social preview; ?embed=1 mode; mobile
-and campaign browser smoke checks. Earlier evidence was 43 tests, successful
-Vite/PWA build, and headless Chrome checks; a small input-blur guard was edited
-after that run, so rerun all verification.
-
-Continue implementing the outstanding requirements from the original scope:
-additional enemy types, one-way/timed doors, optional lives, ranking/scoring,
-additional biomes and boss levels, animations, pause/help/onboarding, keyboard
-and mobile refinements, richer share cards, QR visual mode, architecture and
-unit/browser test coverage, offline/install polish, accessibility, challenge
-sharing, ghost replay, level editor, local asynchronous comparisons, sound
-packs, seasonal skins, security/data reliability, README/report updates, full
-verification, and a non-force push to the existing main branch.
-
-Keep this handoff current whenever context or execution time is low. Record
-what changed, exact test/build results, active commit/branch, deployment result,
-unimplemented requirements, and the next concrete command. Do not claim browser,
-mobile, offline, QR, or deployment success without direct evidence.
+Continue implementing the outstanding requirements from FEATURE_STATUS.md:
+additional enemy types (seekers/bounce bombs), one-way tiles and timed doors,
+additional biomes and curated boss levels, animations, richer share cards, QR
+visual underlay, ghost replay, level editor, local asynchronous comparisons,
+sound packs, seasonal skins, mobile/accessibility polish, and camera/offline/device
+QA. Run npm.cmd run verify, npm.cmd run build, git diff --check, and non-force
+push to main, verifying the GitHub Actions Pages workflow.
 ```

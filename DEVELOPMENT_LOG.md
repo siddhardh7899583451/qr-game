@@ -64,3 +64,30 @@
 - This milestone was committed as `a7fe935` and deployed successfully in run `48044713943`.
   `main`/`origin/main` match at `a7fe935`; continue implementing and push
   inspect Pages workflow before treating this milestone as deployed.
+
+## Continued work after `a309293`
+
+- Inspected GitHub Actions run `48045035515` for doc commit `a309293`: it failed
+  on `npm run verify` (`biome check .`) due to trailing table padding in
+  `FEATURE_STATUS.md`. Fixed formatting across the workspace.
+- Completed optional 3-life mode (`src/game/gameState.ts`, `src/game/MainScene.ts`,
+  `src/game/initialLevel.ts`, `src/scanner/CompletionDialog.ts`,
+  `src/scanner/ScannerOverlay.ts`, `src/style.css`): opt-in toggle, `?mode=lives`
+  share link parameter, pure `applyHazardHit` helper, game-over state with
+  playtime persistence, immediate HUD/announcer updates, and guard preventing
+  failed runs from marking campaign levels completed. Unlimited-respawn default
+  remains preserved.
+- Added Pause menu and first-run How to Play onboarding (`src/scanner/OverlayDialogs.ts`),
+  global keyboard shortcuts (`P`/`Esc`, `R`, `M`, `H`/`?` guarded while typing in
+  form fields), and discrete screen-reader live announcements for hazard hits,
+  lives remaining, and pause/resume.
+- Added deterministic level scoring and `S`/`A`/`B`/`C` rank calculation plus a
+  validated top-25 local rankings leaderboard with a Today's Daily Challenge
+  filter (`src/game/scoring.ts`), integrated into `Stats & Achievements` and
+  JSON progress backup export/import (`src/game/progress.ts`).
+- Verification passed: `npm.cmd run verify` (TypeScript, Biome, Knip, and 48
+  Vitest tests across 7 files), `npm.cmd run build` (16 PWA precache entries),
+  and headless Chrome CDP smoke checks covering first-run onboarding, 390px
+  mobile layout without overflow, `?mode=lives`, pause/help/keyboard shortcuts,
+  rankings heading, `?embed=1`, and zero uncaught page exceptions. Camera,
+  physical device, and offline-transition checks remain unverified.

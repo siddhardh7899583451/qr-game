@@ -40,7 +40,22 @@ describe("initial level URL resolution", () => {
 		);
 
 		expect(resolved.level.difficulty).toBe("nightmare");
+		expect(resolved.level.livesMode).toBe(false);
 		expect(resolved.fallbackMessage).toBeUndefined();
+	});
+
+	it("enables optional lives mode only when mode=lives is specified", async () => {
+		const withLives = await resolveInitialLevel(
+			"?seed=shared-seed&mode=lives",
+			fixedDate,
+		);
+		const withoutLives = await resolveInitialLevel(
+			"?seed=shared-seed&mode=unlimited",
+			fixedDate,
+		);
+
+		expect(withLives.level.livesMode).toBe(true);
+		expect(withoutLives.level.livesMode).toBe(false);
 	});
 
 	it.each(["unknown", "EXPERT", "expert\u0000"])(

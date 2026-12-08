@@ -1,6 +1,6 @@
 import jsQR from "jsqr";
 import * as QRCode from "qrcode";
-import { createDailyChallengeSeed } from "../game/gameState";
+import { createDailyChallengeSeed, DEFAULT_LIVES } from "../game/gameState";
 import type { ResolvedInitialLevel } from "../game/initialLevel";
 import {
 	ACHIEVEMENTS,
@@ -12,6 +12,11 @@ import {
 	readProgressProfile,
 	recordQrScan,
 } from "../game/progress";
+import {
+	type RankGrade,
+	readLeaderboardEntries,
+	recordLeaderboardRun,
+} from "../game/scoring";
 import type { GeneratedLevel } from "../generator/levelGenerator";
 import {
 	DEFAULT_DIFFICULTY,
@@ -24,6 +29,12 @@ import { sanitizeQr } from "../security/sanitizeQr";
 import { createCompletionDialog } from "./CompletionDialog";
 import { addDpadControls } from "./DpadControls";
 import { LevelBrowser } from "./LevelBrowser";
+import {
+	createHelpDialog,
+	createPauseDialog,
+	type HelpDialogElements,
+	type PauseDialogElements,
+} from "./OverlayDialogs";
 import type { QrWorkerResponse } from "./qrWorker";
 
 type BarcodeDetectorLike = {
@@ -42,6 +53,8 @@ type DeferredInstallPrompt = Event & {
 type HudUpdate = {
 	hashHex: string;
 	campaignLevelId?: string;
+	dailyChallengeDate?: string;
+	difficulty: GeneratedLevel["difficulty"];
 	elapsedSeconds: number;
 	coinsCollected: number;
 	coinTotal: number;
@@ -49,6 +62,10 @@ type HudUpdate = {
 	bestTimeSeconds: number | undefined;
 	completed: boolean;
 	perfectClear: boolean;
+	failed: boolean;
+	livesRemaining?: number;
+	score?: number;
+	rank?: RankGrade;
 };
 
 const presets = ["MOSS-TRAIL-01", "EMBER-VAULT-02", "TIDAL-ORBIT-03"];
@@ -63,6 +80,7 @@ export class ScannerOverlay {
 	private readonly context: CanvasRenderingContext2D;
 	private readonly input: HTMLInputElement;
 	private readonly difficultySelect: HTMLSelectElement;
+	private readonly livesModeToggle: HTMLInputElement;
 	private readonly imageInput: HTMLInputElement;
 	private readonly feedback: HTMLParagraphElement;
 	private readonly connectionStatus: HTMLParagraphElement;
@@ -71,9 +89,16 @@ export class ScannerOverlay {
 	private readonly scanButton: HTMLButtonElement;
 	private readonly dailyButton: HTMLButtonElement;
 	private readonly shareButton: HTMLButtonElement;
+	private readonly pauseButton: HTMLButtonElement;
+	private readonly helpButton: HTMLButtonElement;
 	private readonly muteButton: HTMLButtonElement;
 	private readonly completionOverlay: HTMLElement;
 	private readonly completionSummary: HTMLParagraphElement;
+	private readonly completionTitle: HTMLHeadingElement;
+	private readonly completionReplayButton: HTMLButtonElement;
+	private readonly pauseDialog: PauseDialogElements;
+	private readonly helpDialog: HelpDialogElements;
+	private readonly liveAnnouncer: HTMLParagraphElement;
 	private readonly levelBrowser: LevelBrowser;
 	private readonly shareDialog: HTMLElement;
 	private readonly shareCanvas: HTMLCanvasElement;
@@ -81,6 +106,8 @@ export class ScannerOverlay {
 	private readonly statistics: HTMLParagraphElement;
 	private readonly achievementNotice: HTMLParagraphElement;
 	private readonly achievementItems = new Map<AchievementId, HTMLLIElement>();
+	private readonly rankingsList: HTMLOListElement;
+	private readonly rankingsDailyOnly: HTMLInputElement;
 	private readonly progressFileInput: HTMLInputElement;
 	private readonly installNotice: HTMLElement;
 	private readonly installButton: HTMLButtonElement;
@@ -95,6 +122,10 @@ export class ScannerOverlay {
 	private currentDailyDate: string | undefined;
 	private currentCampaignLevel: DefaultLevel | undefined;
 	private currentDifficulty = DEFAULT_DIFFICULTY;
+	private paused = false;
+	private muted = false;
+	private levelCompleted = false;
+	private helpPausedGame = false;
 
 	public constructor(
 		root: HTMLElement,
@@ -206,7 +237,27 @@ export class ScannerOverlay {
 				void this.submitPayload(this.currentSeed);
 			}
 		});
-		inputForm.append(inputLabel, this.input, submit, difficultyLabel);
+		this.livesModeToggle = document.createElement("input");
+		this.livesModeToggle.type = "checkbox";
+		this.livesModeToggle.id = "lives-mode-toggle";
+		this.livesModeToggle.addEventListener("change", () => {
+			if (this.currentCampaignLevel) {
+				void this.playCampaignLevel(this.currentCampaignLevel);
+			} else if (this.currentSeed !== undefined) {
+				void this.submitPayload(this.currentSeed);
+			}
+		});
+		const livesLabel = document.createElement("label");
+		livesLabel.className = "lives-mode-control";
+		livesLabel.htmlFor = this.livesModeToggle.id;
+		livesLabel.append(this.livesModeToggle, " Lives mode (3 lives)");
+		inputForm.append(
+			inputLabel,
+			this.input,
+			submit,
+			difficultyLabel,
+			livesLabel,
+		);
 		inputForm.addEventListener("submit", (event) => {
 			event.preventDefault();
 			void this.submitPayload(this.input.value);
@@ -248,6 +299,10 @@ export class ScannerOverlay {
 		this.feedback.className = "scanner-feedback";
 		this.feedback.setAttribute("role", "status");
 		this.feedback.setAttribute("aria-live", "polite");
+		this.liveAnnouncer = document.createElement("p");
+		this.liveAnnouncer.className = "visually-hidden";
+		this.liveAnnouncer.setAttribute("role", "status");
+		this.liveAnnouncer.setAttribute("aria-live", "polite");
 		this.connectionStatus = document.createElement("p");
 		this.connectionStatus.className = "connection-status";
 		this.connectionStatus.setAttribute("role", "status");
@@ -297,14 +352,37 @@ export class ScannerOverlay {
 			if (file) void this.importProgressFile(file);
 		});
 		progressActions.append(exportButton, importLabel, this.progressFileInput);
+		const rankingsHeading = document.createElement("h3");
+		rankingsHeading.className = "rankings-heading";
+		rankingsHeading.textContent = "Local Rankings";
+		this.rankingsDailyOnly = document.createElement("input");
+		this.rankingsDailyOnly.type = "checkbox";
+		this.rankingsDailyOnly.id = "rankings-daily-only";
+		this.rankingsDailyOnly.addEventListener("change", () =>
+			this.refreshRankings(),
+		);
+		const rankingsFilterLabel = document.createElement("label");
+		rankingsFilterLabel.className = "rankings-filter";
+		rankingsFilterLabel.htmlFor = this.rankingsDailyOnly.id;
+		rankingsFilterLabel.append(
+			this.rankingsDailyOnly,
+			" Today's Daily Challenge only",
+		);
+		this.rankingsList = document.createElement("ol");
+		this.rankingsList.className = "rankings-list";
+		this.rankingsList.setAttribute("aria-label", "Local top scores");
 		progressPanel.append(
 			progressHeading,
 			this.statistics,
 			this.achievementNotice,
 			achievementList,
+			rankingsHeading,
+			rankingsFilterLabel,
+			this.rankingsList,
 			progressActions,
 		);
 		this.refreshProgress();
+		this.refreshRankings();
 		this.installNotice = document.createElement("section");
 		this.installNotice.className = "install-notice";
 		this.installNotice.hidden = true;
@@ -340,25 +418,42 @@ export class ScannerOverlay {
 		this.progressBar.value = 0;
 		this.progressBar.setAttribute("aria-label", "Coins collected");
 
+		this.pauseButton = document.createElement("button");
+		this.pauseButton.type = "button";
+		this.pauseButton.className = "hud-action-button";
+		this.pauseButton.textContent = "Pause";
+		this.pauseButton.setAttribute("aria-pressed", "false");
+		this.pauseButton.addEventListener("click", () => {
+			this.togglePause();
+		});
+
+		this.helpButton = document.createElement("button");
+		this.helpButton.type = "button";
+		this.helpButton.className = "hud-action-button";
+		this.helpButton.textContent = "Help";
+		this.helpButton.addEventListener("click", () => {
+			this.openHelp();
+		});
+
 		this.muteButton = document.createElement("button");
 		this.muteButton.type = "button";
 		this.muteButton.className = "mute-button";
 		this.muteButton.textContent = "Mute Audio";
 		this.muteButton.setAttribute("aria-pressed", "false");
 		this.muteButton.addEventListener("click", () => {
-			const muted = this.muteButton.getAttribute("aria-pressed") !== "true";
-			this.updateMuteButton(muted);
-			window.dispatchEvent(
-				new CustomEvent("qr-audio-mute", { detail: { muted } }),
-			);
+			this.toggleMute();
 		});
+
+		const hudActions = document.createElement("div");
+		hudActions.className = "hud-actions";
+		hudActions.append(this.pauseButton, this.helpButton, this.muteButton);
 
 		const hudRow = document.createElement("div");
 		hudRow.className = "hud-row";
 		const hudContent = document.createElement("div");
 		hudContent.className = "hud-content";
 		hudContent.append(this.hud, this.progressBar);
-		hudRow.append(hudContent, this.muteButton);
+		hudRow.append(hudContent, hudActions);
 		panel.append(
 			controls,
 			inputForm,
@@ -369,6 +464,7 @@ export class ScannerOverlay {
 			this.video,
 			this.connectionStatus,
 			this.feedback,
+			this.liveAnnouncer,
 			hudRow,
 		);
 		this.root.append(panel);
@@ -378,7 +474,22 @@ export class ScannerOverlay {
 			() => this.scanButton.click(),
 		);
 		this.completionOverlay = completion.overlay;
+		this.completionTitle = completion.title;
 		this.completionSummary = completion.summary;
+		this.completionReplayButton = completion.replayButton;
+		this.pauseDialog = createPauseDialog({
+			onResume: () => this.togglePause(false),
+			onRestart: () => {
+				this.pauseDialog.overlay.hidden = true;
+				this.replayCurrentLevel();
+			},
+			onOpenHelp: () => {
+				this.pauseDialog.overlay.hidden = true;
+				this.openHelp(false);
+			},
+			onToggleMute: () => this.toggleMute(),
+		});
+		this.helpDialog = createHelpDialog(() => this.closeHelp());
 		const share = this.createShareDialog();
 		this.shareDialog = share.dialog;
 		this.shareCanvas = share.canvas;
@@ -386,9 +497,13 @@ export class ScannerOverlay {
 		this.setupWorker();
 		window.addEventListener("qr-game-hud", this.handleHudUpdate);
 		window.addEventListener("qr-audio-state", this.handleAudioState);
+		window.addEventListener("qr-pause-state", this.handlePauseState);
+		window.addEventListener("qr-scene-ready", this.handleSceneReady);
 		window.addEventListener("qr-audio-error", this.handleAudioError);
 		window.addEventListener("qr-game-error", this.handleGameError);
+		window.addEventListener("qr-game-announce", this.handleGameAnnounce);
 		window.addEventListener("qr-progress-updated", this.handleProgressUpdate);
+		window.addEventListener("keydown", this.handleGlobalKeyDown);
 		window.addEventListener("online", this.updateConnectionStatus);
 		window.addEventListener("offline", this.updateConnectionStatus);
 		window.addEventListener(
@@ -397,6 +512,7 @@ export class ScannerOverlay {
 		);
 		window.addEventListener("appinstalled", this.handleAppInstalled);
 		addDpadControls(this.controlsRoot, () => this.scanButton.click());
+		this.maybeShowOnboarding();
 	}
 
 	public openLevel(resolved: ResolvedInitialLevel): void {
@@ -404,10 +520,13 @@ export class ScannerOverlay {
 		this.currentDailyDate = resolved.level.dailyChallengeDate;
 		this.currentCampaignLevel = undefined;
 		this.currentDifficulty = resolved.level.difficulty;
+		this.livesModeToggle.checked = resolved.level.livesMode === true;
 		this.difficultySelect.value = this.currentDifficulty;
 		this.input.value = resolved.seed.text;
 		this.shareButton.disabled = false;
 		this.completionOverlay.hidden = true;
+		this.pauseDialog.overlay.hidden = true;
+		this.levelCompleted = false;
 		this.onLevel(resolved.level);
 		this.setFeedback(
 			resolved.fallbackMessage ??
@@ -427,12 +546,16 @@ export class ScannerOverlay {
 		this.worker = undefined;
 		window.removeEventListener("qr-game-hud", this.handleHudUpdate);
 		window.removeEventListener("qr-audio-state", this.handleAudioState);
+		window.removeEventListener("qr-pause-state", this.handlePauseState);
+		window.removeEventListener("qr-scene-ready", this.handleSceneReady);
 		window.removeEventListener("qr-audio-error", this.handleAudioError);
 		window.removeEventListener("qr-game-error", this.handleGameError);
+		window.removeEventListener("qr-game-announce", this.handleGameAnnounce);
 		window.removeEventListener(
 			"qr-progress-updated",
 			this.handleProgressUpdate,
 		);
+		window.removeEventListener("keydown", this.handleGlobalKeyDown);
 		window.removeEventListener("online", this.updateConnectionStatus);
 		window.removeEventListener("offline", this.updateConnectionStatus);
 		window.removeEventListener(
@@ -441,6 +564,8 @@ export class ScannerOverlay {
 		);
 		window.removeEventListener("appinstalled", this.handleAppInstalled);
 		this.completionOverlay.remove();
+		this.pauseDialog.overlay.remove();
+		this.helpDialog.overlay.remove();
 		this.shareDialog.remove();
 		this.levelBrowser.element.remove();
 	}
@@ -459,20 +584,79 @@ export class ScannerOverlay {
 				? ""
 				: ` · Best ${this.formatTime(update.bestTimeSeconds)}`;
 		const complete = update.completed
-			? update.perfectClear
-				? " · Perfect clear! ★"
-				: " · Level clear!"
+			? update.failed
+				? " · Out of lives"
+				: update.perfectClear
+					? " · Perfect clear! ★"
+					: " · Level clear!"
 			: "";
-		this.hud.textContent = `Seed ${update.hashHex.slice(0, 8)} · Coins ${update.coinsCollected}/${update.coinTotal} · Time ${minutes}:${seconds} · Moves ${update.moves}${best}${complete}`;
+		const lives =
+			update.livesRemaining === undefined
+				? ""
+				: ` · Lives ${update.livesRemaining}/${DEFAULT_LIVES}`;
+		this.hud.textContent = `Seed ${update.hashHex.slice(0, 8)} · Coins ${update.coinsCollected}/${update.coinTotal} · Time ${minutes}:${seconds} · Moves ${update.moves}${lives}${best}${complete}`;
 		this.progressBar.max = Math.max(update.coinTotal, 1);
 		this.progressBar.value = update.coinsCollected;
 		this.progressBar.setAttribute(
 			"aria-valuetext",
 			`${update.coinsCollected} of ${update.coinTotal} coins`,
 		);
-		this.completionSummary.textContent = `Time ${minutes}:${seconds} · Coins ${update.coinsCollected}/${update.coinTotal} · Moves ${update.moves}${update.perfectClear ? " · PERFECT CLEAR ★" : ""}${best}`;
+		this.completionTitle.textContent = update.failed
+			? "Out of Lives"
+			: "Level Clear";
+		this.completionReplayButton.textContent = update.failed
+			? "Try Again"
+			: "Replay";
+		const scoreText =
+			update.score !== undefined && update.rank !== undefined && !update.failed
+				? ` · Score ${update.score} (${update.rank})`
+				: "";
+		this.completionSummary.textContent = `Time ${minutes}:${seconds} · Coins ${update.coinsCollected}/${update.coinTotal} · Moves ${update.moves}${update.livesRemaining === undefined ? "" : ` · Lives remaining ${update.livesRemaining}/${DEFAULT_LIVES}`}${scoreText}${update.perfectClear ? " · PERFECT CLEAR ★" : ""}${best}`;
+		const wasCompleted = this.levelCompleted;
+		this.levelCompleted = update.completed;
 		this.completionOverlay.hidden = !update.completed;
 		if (update.completed) {
+			this.pauseDialog.overlay.hidden = true;
+		}
+		if (
+			update.completed &&
+			!update.failed &&
+			!wasCompleted &&
+			update.score !== undefined &&
+			update.rank !== undefined
+		) {
+			try {
+				const entryId =
+					update.campaignLevelId ?? `seed:${update.hashHex.slice(0, 8)}`;
+				const entryLabel = this.currentCampaignLevel
+					? `${this.currentCampaignLevel.id.slice(-3)} · ${this.currentCampaignLevel.name}`
+					: update.dailyChallengeDate !== undefined
+						? `Daily ${update.dailyChallengeDate}`
+						: (this.currentSeed ?? `Seed ${update.hashHex.slice(0, 8)}`);
+				recordLeaderboardRun(window.localStorage, {
+					id: entryId,
+					label: entryLabel,
+					difficulty: update.difficulty,
+					score: update.score,
+					rank: update.rank,
+					elapsedSeconds: update.elapsedSeconds,
+					perfectClear: update.perfectClear,
+					livesMode: update.livesRemaining !== undefined,
+					recordedAt: new Date().toISOString(),
+					...(update.dailyChallengeDate !== undefined
+						? { dailyDate: update.dailyChallengeDate }
+						: {}),
+				});
+				this.refreshRankings();
+			} catch (error) {
+				this.setFeedback(
+					error instanceof Error
+						? `Score could not be saved: ${error.message}`
+						: "Score could not be saved.",
+				);
+			}
+		}
+		if (update.completed && !update.failed) {
 			try {
 				window.localStorage.setItem("qr-install-unlocked", "true");
 			} catch {
@@ -480,7 +664,7 @@ export class ScannerOverlay {
 			}
 			this.updateInstallNoticeVisibility();
 		}
-		if (update.campaignLevelId !== undefined) {
+		if (update.campaignLevelId !== undefined && !update.failed) {
 			this.levelBrowser.updateProgress(
 				update.campaignLevelId,
 				update.bestTimeSeconds,
@@ -497,6 +681,97 @@ export class ScannerOverlay {
 		const detail = event.detail as { muted?: unknown };
 		if (typeof detail.muted === "boolean") {
 			this.updateMuteButton(detail.muted);
+		}
+	};
+
+	private readonly handlePauseState = (event: Event): void => {
+		if (!(event instanceof CustomEvent)) {
+			return;
+		}
+		const detail = event.detail as { paused?: unknown };
+		if (typeof detail.paused !== "boolean") {
+			return;
+		}
+		this.paused = detail.paused;
+		this.pauseButton.textContent = this.paused ? "Resume" : "Pause";
+		this.pauseButton.setAttribute("aria-pressed", this.paused.toString());
+		if (this.paused && this.helpDialog.overlay.hidden && !this.levelCompleted) {
+			const label = this.currentCampaignLevel
+				? `${this.currentCampaignLevel.name} (${this.currentDifficulty})`
+				: `${this.currentSeed ?? "Current seed"} (${this.currentDifficulty})`;
+			this.pauseDialog.summary.textContent = `${label}${this.livesModeToggle.checked ? " · Lives mode" : ""}`;
+			this.pauseDialog.overlay.hidden = false;
+			this.pauseDialog.resumeButton.focus();
+		} else {
+			this.pauseDialog.overlay.hidden = true;
+		}
+	};
+
+	private readonly handleSceneReady = (): void => {
+		if (!this.helpDialog.overlay.hidden) {
+			this.togglePause(true);
+		}
+	};
+
+	private readonly handleGlobalKeyDown = (event: KeyboardEvent): void => {
+		if (event.ctrlKey || event.metaKey || event.altKey) {
+			return;
+		}
+		const target = event.target;
+		const isTyping =
+			target instanceof HTMLInputElement ||
+			target instanceof HTMLTextAreaElement ||
+			target instanceof HTMLSelectElement ||
+			(target instanceof HTMLElement && target.isContentEditable);
+		if (event.key === "Escape") {
+			if (!this.shareDialog.hidden) {
+				this.shareDialog.hidden = true;
+				return;
+			}
+			if (!this.helpDialog.overlay.hidden) {
+				this.closeHelp();
+				return;
+			}
+			if (!this.pauseDialog.overlay.hidden) {
+				this.togglePause(false);
+				return;
+			}
+			if (!isTyping && !this.levelCompleted) {
+				this.togglePause(true);
+			}
+			return;
+		}
+		if (isTyping) {
+			return;
+		}
+		const lower = event.key.toLowerCase();
+		if (
+			lower === "p" &&
+			this.helpDialog.overlay.hidden &&
+			this.shareDialog.hidden &&
+			!this.levelCompleted
+		) {
+			event.preventDefault();
+			this.togglePause();
+		} else if (
+			lower === "r" &&
+			this.helpDialog.overlay.hidden &&
+			this.shareDialog.hidden
+		) {
+			event.preventDefault();
+			this.pauseDialog.overlay.hidden = true;
+			this.completionOverlay.hidden = true;
+			this.replayCurrentLevel();
+		} else if (lower === "m") {
+			event.preventDefault();
+			this.toggleMute();
+		} else if (lower === "h" || event.key === "?") {
+			event.preventDefault();
+			if (this.helpDialog.overlay.hidden) {
+				this.openHelp();
+			} else {
+				this.closeHelp();
+			}
 		}
 	};
 
@@ -519,6 +794,23 @@ export class ScannerOverlay {
 			this.setFeedback(detail.message);
 		}
 	};
+
+	private readonly handleGameAnnounce = (event: Event): void => {
+		if (!(event instanceof CustomEvent)) {
+			return;
+		}
+		const detail = event.detail as { message?: unknown };
+		if (typeof detail.message === "string") {
+			this.announce(detail.message);
+		}
+	};
+
+	private announce(message: string): void {
+		this.liveAnnouncer.textContent = "";
+		window.requestAnimationFrame(() => {
+			this.liveAnnouncer.textContent = message;
+		});
+	}
 
 	private readonly handleProgressUpdate = (event: Event): void => {
 		if (!(event instanceof CustomEvent)) return;
@@ -683,6 +975,7 @@ export class ScannerOverlay {
 			);
 			this.levelBrowser.reloadProgress();
 			this.refreshProgress(newlyEarned);
+			this.refreshRankings();
 			this.setFeedback(
 				replace
 					? "Progress replaced from backup."
@@ -927,6 +1220,9 @@ export class ScannerOverlay {
 			seed: this.currentSeed,
 			difficulty: this.currentDifficulty,
 		});
+		if (this.livesModeToggle.checked) {
+			shareParameters.set("mode", "lives");
+		}
 		const shareUrl = `${window.location.origin}${window.location.pathname}?${shareParameters.toString()}`;
 		this.shareUrlInput.value = shareUrl;
 		this.shareDialog.hidden = false;
@@ -980,6 +1276,7 @@ export class ScannerOverlay {
 		try {
 			const sanitized = await sanitizeQr(payload);
 			const level = generateLevel(sanitized, this.currentDifficulty);
+			level.livesMode = this.livesModeToggle.checked;
 			const classifiedDailyDate =
 				dailyDate ??
 				(sanitized.text === createDailyChallengeSeed()
@@ -997,6 +1294,8 @@ export class ScannerOverlay {
 			this.input.value = sanitized.text;
 			this.shareButton.disabled = false;
 			this.completionOverlay.hidden = true;
+			this.pauseDialog.overlay.hidden = true;
+			this.levelCompleted = false;
 			this.setFeedback(
 				`Generated ${level.difficulty} ${level.palette.name} level from QR seed.`,
 			);
@@ -1027,6 +1326,7 @@ export class ScannerOverlay {
 			const level = {
 				...generateLevel(sanitized, entry.difficulty),
 				campaignLevelId: entry.id,
+				livesMode: this.livesModeToggle.checked,
 			};
 			this.currentSeed = sanitized.text;
 			this.currentDailyDate = undefined;
@@ -1037,6 +1337,8 @@ export class ScannerOverlay {
 			this.onLevel(level);
 			this.shareButton.disabled = false;
 			this.completionOverlay.hidden = true;
+			this.pauseDialog.overlay.hidden = true;
+			this.levelCompleted = false;
 			this.setFeedback(
 				`Playing ${entry.name} · ${entry.difficulty} campaign level.`,
 			);
@@ -1057,13 +1359,110 @@ export class ScannerOverlay {
 		void this.submitPayload(this.currentSeed ?? this.input.value);
 	}
 
+	private refreshRankings(): void {
+		this.rankingsList.replaceChildren();
+		try {
+			const today = new Date().toISOString().slice(0, 10);
+			const entries = readLeaderboardEntries(window.localStorage).filter(
+				(entry) => !this.rankingsDailyOnly.checked || entry.dailyDate === today,
+			);
+			if (entries.length === 0) {
+				const empty = document.createElement("li");
+				empty.className = "rankings-empty";
+				empty.textContent = this.rankingsDailyOnly.checked
+					? "No local runs recorded for today's Daily Challenge yet."
+					: "Complete a level to record your first local ranking.";
+				this.rankingsList.append(empty);
+				return;
+			}
+			for (const entry of entries.slice(0, 10)) {
+				const item = document.createElement("li");
+				const badges = [
+					entry.difficulty,
+					entry.perfectClear ? "★ Perfect" : "",
+					entry.livesMode ? "Lives" : "",
+				]
+					.filter(Boolean)
+					.join(" · ");
+				item.textContent = `${entry.score} pts (${entry.rank}) · ${entry.label} · ${this.formatTime(entry.elapsedSeconds)} · ${badges}`;
+				this.rankingsList.append(item);
+			}
+		} catch {
+			const errorItem = document.createElement("li");
+			errorItem.className = "rankings-empty";
+			errorItem.textContent = "Local rankings are unavailable.";
+			this.rankingsList.append(errorItem);
+		}
+	}
+
 	private setFeedback(message: string): void {
 		this.feedback.textContent = message;
 	}
 
 	private updateMuteButton(muted: boolean): void {
-		this.muteButton.textContent = muted ? "Unmute Audio" : "Mute Audio";
+		this.muted = muted;
+		const label = muted ? "Unmute Audio" : "Mute Audio";
+		this.muteButton.textContent = label;
 		this.muteButton.setAttribute("aria-pressed", muted.toString());
+		this.pauseDialog.muteButton.textContent = label;
+	}
+
+	private toggleMute(): void {
+		const muted = !this.muted;
+		this.updateMuteButton(muted);
+		window.dispatchEvent(
+			new CustomEvent("qr-audio-mute", { detail: { muted } }),
+		);
+	}
+
+	private togglePause(force?: boolean): void {
+		if (this.levelCompleted) {
+			return;
+		}
+		const paused = force ?? !this.paused;
+		window.dispatchEvent(
+			new CustomEvent("qr-pause-toggle", { detail: { paused } }),
+		);
+	}
+
+	private openHelp(pauseGame = !this.paused): void {
+		this.helpPausedGame = pauseGame && !this.paused && !this.levelCompleted;
+		if (this.helpPausedGame) {
+			this.togglePause(true);
+		}
+		this.helpDialog.overlay.hidden = false;
+		this.helpDialog.closeButton.focus();
+	}
+
+	private closeHelp(): void {
+		this.helpDialog.overlay.hidden = true;
+		try {
+			window.localStorage.setItem("qr-onboarding-seen", "true");
+		} catch {
+			// Local storage may be unavailable; onboarding remains dismissed for this session.
+		}
+		if (this.helpPausedGame) {
+			this.helpPausedGame = false;
+			this.togglePause(false);
+		} else if (this.paused && !this.levelCompleted) {
+			this.pauseDialog.overlay.hidden = false;
+			this.pauseDialog.resumeButton.focus();
+		}
+	}
+
+	private maybeShowOnboarding(): void {
+		const app = document.querySelector("#app");
+		if (app?.classList.contains("embed-mode")) {
+			return;
+		}
+		try {
+			if (window.localStorage.getItem("qr-onboarding-seen") === "true") {
+				return;
+			}
+		} catch {
+			return;
+		}
+		this.openHelp(true);
 	}
 
 	private formatTime(seconds: number): string {

@@ -35,11 +35,13 @@ export async function resolveInitialLevel(
 		requestedDifficulty !== null && !isDifficulty(requestedDifficulty)
 			? `Unknown difficulty "${requestedDifficulty}"; Normal selected.`
 			: undefined;
+	const livesMode = parameters.get("mode") === "lives";
 	const dailyText = createDailyChallengeSeed(date);
 	const dailyDate = date.toISOString().slice(0, 10);
 	const dailySeed = await sanitizeQr(dailyText);
 	const dailyLevel = generateLevel(dailySeed, difficulty);
 	dailyLevel.dailyChallengeDate = dailyDate;
+	dailyLevel.livesMode = livesMode;
 	const candidate = parameters.get("seed");
 	if (candidate === null) {
 		return {
@@ -58,6 +60,7 @@ export async function resolveInitialLevel(
 			throw new TypeError("URL seed contains markup or an executable scheme");
 		}
 		const level = generateLevel(seed, difficulty);
+		level.livesMode = livesMode;
 		if (seed.text === dailyText) {
 			level.dailyChallengeDate = dailyDate;
 		}

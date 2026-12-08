@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	applyHazardHit,
 	createDailyChallengeSeed,
 	createHazardRespawnState,
+	DEFAULT_LIVES,
 	getBestTimeStorageKey,
 	getPerfectClearStorageKey,
 	HAZARD_INVULNERABILITY_MS,
@@ -42,6 +44,27 @@ describe("hazard respawn", () => {
 			invulnerabilityMs: HAZARD_INVULNERABILITY_MS,
 		});
 		expect(respawn.spawn).not.toBe(spawn);
+	});
+
+	it("keeps unlimited respawns when lives mode is off and ends the run at zero lives", () => {
+		expect(applyHazardHit(undefined)).toEqual({
+			livesRemaining: undefined,
+			failed: false,
+		});
+		const afterFirst = applyHazardHit(DEFAULT_LIVES);
+		expect(afterFirst).toEqual({
+			livesRemaining: 2,
+			failed: false,
+		});
+		const afterSecond = applyHazardHit(afterFirst.livesRemaining);
+		expect(afterSecond).toEqual({
+			livesRemaining: 1,
+			failed: false,
+		});
+		expect(applyHazardHit(afterSecond.livesRemaining)).toEqual({
+			livesRemaining: 0,
+			failed: true,
+		});
 	});
 });
 

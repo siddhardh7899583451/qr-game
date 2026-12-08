@@ -49,6 +49,7 @@ export type GeneratedLevel = {
 	palette: BiomePalette;
 	campaignLevelId?: string;
 	dailyChallengeDate?: string;
+	livesMode?: boolean;
 };
 
 const palettes: BiomePalette[] = [

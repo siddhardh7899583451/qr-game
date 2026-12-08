@@ -1,4 +1,10 @@
 import type { Difficulty } from "../generator/levelGenerator";
+import {
+	isValidLeaderboardList,
+	type LeaderboardEntry,
+	RANKINGS_STORAGE_KEY,
+	sortLeaderboardEntries,
+} from "./scoring";
 
 export const PROGRESS_STORAGE_KEY = "qr-game-profile-v1";
 const PROGRESS_EXPORT_VERSION = 1;
@@ -481,6 +487,13 @@ function validateProgressEntry(key: string, value: unknown): value is string {
 			return false;
 		}
 	}
+	if (key === RANKINGS_STORAGE_KEY) {
+		try {
+			return isValidLeaderboardList(JSON.parse(value));
+		} catch {
+			return false;
+		}
+	}
 	const difficultyPattern = "(?:beginner|easy|normal|hard|expert|nightmare)";
 	const bestTime =
 		new RegExp(
@@ -594,6 +607,19 @@ function mergeProgressEntries(
 				);
 			}
 			merged[key] = JSON.stringify(combined);
+		} else if (key === RANKINGS_STORAGE_KEY) {
+			const left = JSON.parse(existing) as LeaderboardEntry[];
+			const right = JSON.parse(value) as LeaderboardEntry[];
+			const seen = new Set<string>();
+			const combined: LeaderboardEntry[] = [];
+			for (const entry of [...left, ...right]) {
+				const fingerprint = `${entry.id}:${entry.difficulty}:${entry.score}:${entry.recordedAt}`;
+				if (!seen.has(fingerprint)) {
+					seen.add(fingerprint);
+					combined.push(entry);
+				}
+			}
+			merged[key] = JSON.stringify(sortLeaderboardEntries(combined));
 		}
 	}
 	return merged;

@@ -2,11 +2,30 @@ import type { Difficulty } from "../generator/levelGenerator";
 import type { GridPosition } from "../generator/solvability";
 
 export const HAZARD_INVULNERABILITY_MS = 1_200;
+export const DEFAULT_LIVES = 3;
 
 export type HazardRespawnState = {
 	spawn: GridPosition;
 	invulnerabilityMs: number;
 };
+
+export type HazardHitOutcome = {
+	livesRemaining: number | undefined;
+	failed: boolean;
+};
+
+export function applyHazardHit(
+	livesRemaining: number | undefined,
+): HazardHitOutcome {
+	if (livesRemaining === undefined) {
+		return { livesRemaining: undefined, failed: false };
+	}
+	const nextLives = Math.max(0, livesRemaining - 1);
+	return {
+		livesRemaining: nextLives,
+		failed: nextLives === 0,
+	};
+}
 
 export function createDailyChallengeSeed(date = new Date()): string {
 	return `QR-GAME-DAILY-${date.toISOString().slice(0, 10)}`;
