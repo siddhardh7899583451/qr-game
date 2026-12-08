@@ -70,10 +70,10 @@ files were added to the changes.
 
 ## GitHub and deployment
 
-- Repository: the existing `origin` remote configured in Git.
+- Repository: [siddhardh7899583451/qr-game](https://github.com/siddhardh7899583451/qr-game)
 - Branch: `main`; `git fetch origin` succeeded and showed no branch divergence
   before local changes were committed.
-- Commit ID: pending.
+- Feature commit: `72c0bae` (`feat: add perfect clears and campaign progress tools`).
 - Push status: pending.
 - Deployment status: pending; the existing `.github/workflows/deploy.yml`
   deploys GitHub Pages after a push to `main`, but no deployment has been

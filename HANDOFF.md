@@ -3,7 +3,7 @@
 ## Current state
 
 - Project directory: `C:\Projects\QR_GAME`
-- Branch: `main`; starting revision: `ec5e31e`
+- Branch: `main`; starting revision: `ec5e31e`; feature commit: `72c0bae`
 - Remote: `origin` (GitHub URL is configured in the repository)
 - Backup: `%TEMP%\QR_GAME_backup_20261208-153037.zip`
 - Requested prompt file was read and deleted.
@@ -22,9 +22,7 @@
 
 ## Next steps
 
-1. Review `git diff`, especially the preserved initial `MainScene.ts` change.
-2. Commit the reviewed changes; the fetched `origin/main` had no divergence.
-3. Push to the existing remote and report the confirmed result. Check the
+1. Push the reviewed commit(s) to the existing remote and report the confirmed result. Check the
    GitHub Pages workflow when GitHub access is available.
 
 ## Remaining prompt work

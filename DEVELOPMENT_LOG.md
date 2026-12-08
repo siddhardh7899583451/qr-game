@@ -27,4 +27,6 @@
   was corrected before this final pass.
 - Browser/device QA has not been run. No Playwright dependency or browser test
   workflow is configured in this repository.
-- GitHub fetch, commit, push, and deployed Pages status are pending final review.
+- Fetched `origin`; `origin/main` was aligned with `main` before the local
+  changes. Committed the reviewed changes as `72c0bae`.
+- Push and deployed Pages status are pending.
