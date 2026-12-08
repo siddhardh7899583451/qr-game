@@ -10,21 +10,21 @@ complete while any requirement remains unimplemented or unverified.
 ## Current repository state
 
 - Project: `C:\Projects\QR_GAME`
-- Branch: `main`; latest pushed commit: `293b93b`
-- `origin/main` is at `293b93b` before this current local milestone is committed.
+- Branch: `main`; latest pushed feature commit: `a7fe935`
+- Feature milestone is committed and pushed; Actions run `48044713943` passed.
 - Original safety archive: `%TEMP%\QR_GAME_backup_20261208-153037.zip`
 - `CODEX_PROMPT.txt` was read and deleted as requested.
-- Current local changes add profile statistics, 12 achievements, daily streaks,
+- The pushed feature milestone adds profile statistics, 12 achievements, daily streaks,
   QR scan/coin tracking, validated JSON progress import/export, offline/install
   notices, Open Graph metadata, social preview asset, and embed mode. These
-  changes are not yet committed or pushed.
+  These changes are committed and deployed.
 
 ## Verification and browser evidence
 
-- Latest recorded `npm.cmd run verify`: passed, with 43 tests across 6 files.
+- Latest `npm.cmd run verify`: passed, with 43 tests across 6 files.
 - Latest recorded production build: passed; main bundle about 1.42 MB (394 KB
   gzip); PWA generated 16 precache entries.
-- `git diff --check` passed before the last small blur-handler guard edit.
+- `git diff --check` passed after the latest edits.
 - Headless Chrome on a 390 CSS-pixel mobile viewport confirmed no horizontal
   overflow, rendered the Phaser canvas, found level 001 by name, filtered to the
   10 Nightmare campaign entries, and showed useful no-results feedback.
@@ -37,14 +37,9 @@ complete while any requirement remains unimplemented or unverified.
 
 ## Next actions
 
-1. Run `npm.cmd run verify`, `npm.cmd run build`, and `git diff --check` after
-   the final local edits.
-2. Review the local diff and refresh this handoff, `FEATURE_STATUS.md`,
-   `DEVELOPMENT_LOG.md`, README, and `FINAL_PROJECT_REPORT.md` with actual
-   outcomes.
-3. Commit and push the current milestone to `origin/main`; confirm the Pages
-   workflow status.
-4. Continue the remaining core hazards/rules, pause/onboarding, richer visuals,
+1. Update this handoff and report with the final deployment status, then commit
+   and push that documentation update.
+2. Continue the remaining core hazards/rules, pause/onboarding, richer visuals,
    scoring/leaderboards, and optional editor/ghost/social requirements. Keep
    marking only evidenced work as implemented.
 
@@ -68,7 +63,8 @@ Pages deployment.
 Previously pushed: perfect-clear persistence and campaign browser search/filter,
 progress bar, and reduced motion (commits 72c0bae, 48c3cb5, 293b93b).
 
-Current local milestone (inspect and verify before relying on this list):
+Latest pushed milestone at `a7fe935` (43 tests across 6 files passed; build and
+Pages deployment run `48044713943` succeeded):
 versioned local statistics and 12 achievements; daily completion streaks;
 coin/QR scan tracking; confirmed merge/replace progress JSON export/import with
 validation and rollback; stable daily-date tagging; install prompt after first

@@ -38,4 +38,4 @@ inventory distinguishes implemented work from requirements still outstanding.
 | Level editor/ghost replay   | Not implemented | No custom level authoring or path playback.                                                                                                     |
 | Sound packs/seasonal skins  | Not implemented | Synthesized audio and current palettes only.                                                                                                    |
 | Async comparison            | Not implemented | No local result comparison/share workflow beyond seed links.                                                                                    |
-| Remote deployment           | Successful      | Existing main branch deployment passed in run `48038649081`; latest local milestone is not yet pushed.                                          |
+| Remote deployment           | Successful      | Existing main branch deployment passed in run `48038649081`; milestone `a7fe935` deployed successfully in run `48044713943`.                                          |

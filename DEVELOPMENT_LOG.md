@@ -61,6 +61,6 @@
   and touch D-pad without scanner/title UI. This does not verify a physical
   device, camera capture, or offline transition.
 - User requested a ready-to-paste AI continuation prompt; it is in `HANDOFF.md`.
-- This milestone remains local and uncommitted at the time of this log update.
-  `main`/`origin/main` last matched at `293b93b`; confirm, commit, push, and
+- This milestone was committed as `a7fe935` and deployed successfully in run `48044713943`.
+  `main`/`origin/main` match at `a7fe935`; continue implementing and push
   inspect Pages workflow before treating this milestone as deployed.

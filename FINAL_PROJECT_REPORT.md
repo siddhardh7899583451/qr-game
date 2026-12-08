@@ -21,7 +21,7 @@ backup was created outside the repo at
 - These changes were pushed to `main`; the most recent deployed baseline at
   that point was `293b93b`, and Pages workflow `48038649081` succeeded.
 
-## Current verified local milestone (not yet pushed)
+## Latest verified and deployed milestone
 
 - Versioned local profile stats for attempts, clears, perfect clears, playtime,
   coins, best time, difficulty, biome, campaign IDs, daily dates, and QR scans.
@@ -86,10 +86,9 @@ introduced. Existing QR sanitization and image limits remain in place.
 ## GitHub and deployment
 
 - Repository: [siddhardh7899583451/qr-game](https://github.com/siddhardh7899583451/qr-game)
-- Branch: `main`; the current uncommitted milestone follows pushed commit
-  `293b93b`.
-- Last confirmed push/deployment: `293b93b`; GitHub Actions run `48038649081`
-  completed build and Pages deployment successfully.
-- Current local milestone commit/push/deployment: pending.
+- Branch: `main`; latest feature milestone is `a7fe935`.
+- GitHub Actions run `48044713943` completed build and Pages deployment
+  successfully.
+- Full upgrade remains active; see `FEATURE_STATUS.md` and `HANDOFF.md`.
 - Existing workflow produced Node.js 20 deprecation notices for its current
   action versions; those notices did not fail the earlier deployment.
