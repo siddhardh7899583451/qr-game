@@ -14,7 +14,8 @@ camera, upload a QR image, enter a custom seed, or play the daily challenge.
 - SHA-256-based deterministic seeds and Mulberry32 procedural generation
 - BFS solvability checks and hazard-safe route verification
 - Six deterministic difficulty levels, from Beginner to Nightmare
-- Daily challenges, preset seeds, score HUD, coins, hazards, and best-time storage
+- Daily challenges, preset seeds, coins, patrolling bomb hazards, a recognizable
+  chomper player, and best-time storage
 - Shareable level URLs and share-card image generation
 - Keyboard, touch, and mobile PWA controls
 - Defensive payload limits, control-character sanitization, and no automatic URL navigation
@@ -26,7 +27,7 @@ camera, upload a QR image, enter a custom seed, or play the daily challenge.
 3. The digest seeds a Mulberry32 generator.
 4. The QR module matrix is converted into a maze.
 5. The selected difficulty scales hazards; flood-fill and pathfinding verify
-   that the generated level remains solvable.
+   that the exit and every coin remain reachable around hazards.
 
 QR URLs are displayed as data only: they are never opened automatically.
 
@@ -58,9 +59,10 @@ Normal.
 | Expert     | Three times the Normal count, capped at 12 |
 | Nightmare  | Four times the Normal count, capped at 16  |
 
-Hazards stay off the protected route, and every generated level is checked for
-solvability. Best times are stored separately per difficulty; existing
-pre-v1.1.0 Normal best times remain available.
+Hazards patrol open corridors, and every generated level keeps the exit and all
+coins reachable even when hazard tiles are treated as blocked. Best times are
+stored separately per difficulty; existing pre-v1.1.0 Normal best times remain
+available.
 
 ## Campaign / Default Levels
 

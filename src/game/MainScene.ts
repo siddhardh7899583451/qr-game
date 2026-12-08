@@ -9,6 +9,13 @@ import {
 
 type Direction = "up" | "down" | "left" | "right";
 
+type EnemyPatrol = {
+	sprite: Phaser.GameObjects.Image;
+	route: GridPosition[];
+	targetIndex: number;
+	direction: 1 | -1;
+};
+
 type HudUpdate = {
 	hashHex: string;
 	campaignLevelId?: string;
@@ -24,13 +31,14 @@ const TILE_SIZE = 24;
 const PLAYER_SPEED = 150;
 const PLAYER_ACCELERATION = 1_000;
 const PLAYER_DRAG = 1_250;
+const ENEMY_SPEED = 34;
 
 export class MainScene extends Phaser.Scene {
 	private pendingLevel: GeneratedLevel | undefined;
 	private player: Phaser.Physics.Arcade.Sprite | undefined;
 	private level: GeneratedLevel | undefined;
 	private coins: Phaser.GameObjects.Arc[] = [];
-	private hazards: GridPosition[] = [];
+	private enemies: EnemyPatrol[] = [];
 	private readonly heldDirections = new Set<Direction>();
 	private keys: Record<Direction, Phaser.Input.Keyboard.Key[]> | undefined;
 	private elapsedSeconds = 0;
@@ -103,7 +111,7 @@ export class MainScene extends Phaser.Scene {
 				: 1,
 		);
 		this.updatePlayerVelocity();
-		this.updateEntities();
+		this.updateEntities(delta);
 
 		if (this.hudUpdateElapsed >= 250) {
 			this.hudUpdateElapsed = 0;
@@ -181,7 +189,7 @@ export class MainScene extends Phaser.Scene {
 		this.invulnerabilityMs = 0;
 		this.completed = false;
 		this.coins = [];
-		this.hazards = [...level.hazards];
+		this.enemies = [];
 
 		const mapData = level.walls.map((row) =>
 			row.map((isWall) => (isWall ? 1 : 2)),
@@ -252,30 +260,29 @@ export class MainScene extends Phaser.Scene {
 		}
 		for (const position of level.hazards) {
 			const center = this.tileCenter(position);
-			const hazard = this.add.circle(
-				center.x,
-				center.y,
-				TILE_SIZE * 0.28,
-				level.palette.hazard,
+			const sprite = this.add
+				.image(center.x, center.y, this.createBombTexture(level.palette.hazard))
+				.setDisplaySize(TILE_SIZE * 0.78, TILE_SIZE * 0.78);
+			const route = this.createEnemyPatrol(position, level.walls);
+			const originIndex = route.findIndex(
+				(tile) => tile.row === position.row && tile.col === position.col,
 			);
-			hazard.setStrokeStyle(2, 0x2a1212);
-			this.add
-				.text(center.x, center.y, "×", {
-					color: "#1c1010",
-					fontFamily: "system-ui, sans-serif",
-					fontSize: `${TILE_SIZE * 0.8}px`,
-					fontStyle: "bold",
-				})
-				.setOrigin(0.5);
+			const direction: 1 | -1 = originIndex === route.length - 1 ? -1 : 1;
+			this.enemies.push({
+				sprite,
+				route,
+				targetIndex: originIndex + direction,
+				direction,
+			});
 		}
 
 		const spawn = this.tileCenter(level.spawn);
 		this.player = this.physics.add.sprite(
 			spawn.x,
 			spawn.y,
-			this.createPlayerTexture(level.palette.player),
+			this.createPlayerTexture(),
 		);
-		this.player.setDisplaySize(TILE_SIZE * 0.68, TILE_SIZE * 0.68);
+		this.player.setDisplaySize(TILE_SIZE * 0.86, TILE_SIZE * 0.86);
 		const playerBody = this.player.body;
 		if (!playerBody) {
 			throw new Error("Unable to initialize the player physics body");
@@ -289,18 +296,88 @@ export class MainScene extends Phaser.Scene {
 		this.emitHudUpdate();
 	}
 
-	private createPlayerTexture(color: number): string {
-		const key = `qr-player-${color.toString(16)}`;
+	private createPlayerTexture(): string {
+		const key = "qr-player-chomper";
 		if (!this.textures.exists(key)) {
 			const graphics = this.make.graphics({ x: 0, y: 0 });
-			graphics.fillStyle(color);
-			graphics.fillCircle(TILE_SIZE / 2, TILE_SIZE / 2, TILE_SIZE * 0.36);
+			const center = TILE_SIZE / 2;
+			graphics.fillStyle(0xffd43b);
+			graphics.fillCircle(center, center, TILE_SIZE * 0.4);
 			graphics.lineStyle(2, 0xffffff);
-			graphics.strokeCircle(TILE_SIZE / 2, TILE_SIZE / 2, TILE_SIZE * 0.36);
+			graphics.strokeCircle(center, center, TILE_SIZE * 0.4);
+			graphics.fillStyle(0x18202a);
+			graphics.fillTriangle(
+				center,
+				center,
+				center + TILE_SIZE * 0.43,
+				center - TILE_SIZE * 0.2,
+				center + TILE_SIZE * 0.43,
+				center + TILE_SIZE * 0.2,
+			);
+			graphics.fillStyle(0xffffff);
+			graphics.fillCircle(center - 1, center - TILE_SIZE * 0.2, 2.5);
+			graphics.fillStyle(0x18202a);
+			graphics.fillCircle(center, center - TILE_SIZE * 0.2, 1.2);
 			graphics.generateTexture(key, TILE_SIZE, TILE_SIZE);
 			graphics.destroy();
 		}
 		return key;
+	}
+
+	private createBombTexture(color: number): string {
+		const key = `qr-bomb-${color.toString(16)}`;
+		if (!this.textures.exists(key)) {
+			const graphics = this.make.graphics({ x: 0, y: 0 });
+			const center = TILE_SIZE / 2;
+			graphics.fillStyle(0x171820);
+			graphics.fillCircle(center, center + 1, TILE_SIZE * 0.32);
+			graphics.lineStyle(2, color);
+			graphics.strokeCircle(center, center + 1, TILE_SIZE * 0.32);
+			graphics.lineStyle(3, 0xffc857);
+			graphics.lineBetween(center + 4, center - 6, center + 8, center - 10);
+			graphics.fillStyle(0xffed8a);
+			graphics.fillCircle(center + 9, center - 10, 2);
+			graphics.generateTexture(key, TILE_SIZE, TILE_SIZE);
+			graphics.destroy();
+		}
+		return key;
+	}
+
+	private createEnemyPatrol(
+		position: GridPosition,
+		walls: GeneratedLevel["walls"],
+	): GridPosition[] {
+		const countTiles = (rowStep: number, colStep: number): number => {
+			let count = 1;
+			for (const direction of [-1, 1]) {
+				let row = position.row + rowStep * direction;
+				let col = position.col + colStep * direction;
+				while (walls[row]?.[col] === false) {
+					count += 1;
+					row += rowStep * direction;
+					col += colStep * direction;
+				}
+			}
+			return count;
+		};
+		const horizontal = countTiles(0, 1) >= countTiles(1, 0);
+		const rowStep = horizontal ? 0 : 1;
+		const colStep = horizontal ? 1 : 0;
+		let firstRow = position.row;
+		let firstCol = position.col;
+		while (walls[firstRow - rowStep]?.[firstCol - colStep] === false) {
+			firstRow -= rowStep;
+			firstCol -= colStep;
+		}
+		const route: GridPosition[] = [];
+		let row = firstRow;
+		let col = firstCol;
+		while (walls[row]?.[col] === false) {
+			route.push({ row, col });
+			row += rowStep;
+			col += colStep;
+		}
+		return route;
 	}
 
 	private drawGoal(position: GridPosition, color: number): void {
@@ -363,12 +440,56 @@ export class MainScene extends Phaser.Scene {
 			horizontal * PLAYER_ACCELERATION,
 			vertical * PLAYER_ACCELERATION,
 		);
+		if (direction.length > 0) {
+			this.player.setRotation(Math.atan2(vertical, horizontal));
+		}
 	}
 
-	private updateEntities(): void {
+	private updateEnemies(delta: number): void {
+		for (const enemy of this.enemies) {
+			let distanceRemaining = (ENEMY_SPEED * delta) / 1_000;
+			while (distanceRemaining > 0) {
+				const target = enemy.route[enemy.targetIndex];
+				if (!target) {
+					break;
+				}
+				const center = this.tileCenter(target);
+				const distance = Phaser.Math.Distance.Between(
+					enemy.sprite.x,
+					enemy.sprite.y,
+					center.x,
+					center.y,
+				);
+				if (distance <= distanceRemaining) {
+					enemy.sprite.setPosition(center.x, center.y);
+					distanceRemaining -= distance;
+					if (
+						enemy.targetIndex === 0 ||
+						enemy.targetIndex === enemy.route.length - 1
+					) {
+						enemy.direction = enemy.direction === 1 ? -1 : 1;
+					}
+					enemy.targetIndex += enemy.direction;
+				} else {
+					const angle = Phaser.Math.Angle.Between(
+						enemy.sprite.x,
+						enemy.sprite.y,
+						center.x,
+						center.y,
+					);
+					enemy.sprite.x += Math.cos(angle) * distanceRemaining;
+					enemy.sprite.y += Math.sin(angle) * distanceRemaining;
+					distanceRemaining = 0;
+				}
+			}
+		}
+	}
+
+	private updateEntities(delta: number): void {
 		if (!this.level || !this.player) {
 			return;
 		}
+		this.updateEnemies(delta);
 		for (let index = this.coins.length - 1; index >= 0; index -= 1) {
 			const coin = this.coins[index];
 			if (
@@ -392,16 +513,15 @@ export class MainScene extends Phaser.Scene {
 
 		if (
 			this.invulnerabilityMs === 0 &&
-			this.hazards.some((position) => {
-				const center = this.tileCenter(position);
+			this.enemies.some((enemy) => {
 				return (
 					Phaser.Math.Distance.Between(
 						this.player?.x ?? 0,
 						this.player?.y ?? 0,
-						center.x,
-						center.y,
+						enemy.sprite.x,
+						enemy.sprite.y,
 					) <
-					TILE_SIZE * 0.48
+					TILE_SIZE * 0.52
 				);
 			})
 		) {

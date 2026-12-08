@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DIFFICULTIES, generateLevel } from "../src/generator/levelGenerator";
-import { isSolvable } from "../src/generator/solvability";
+import {
+	getReachablePositions,
+	isSolvable,
+} from "../src/generator/solvability";
 import { sanitizeQr } from "../src/security/sanitizeQr";
 
 describe("QR level generation", () => {
@@ -124,6 +127,49 @@ describe("QR level generation", () => {
 				isSolvable(wallsWithHazards, level.spawn, level.goal),
 				`hazard-free route missing for ${payload.slice(0, 80)}`,
 			).toBe(true);
+			const reachable = new Set(
+				getReachablePositions(wallsWithHazards, level.spawn).map(
+					(position) => `${position.row}:${position.col}`,
+				),
+			);
+			for (const coin of level.coins) {
+				expect(
+					reachable.has(`${coin.row}:${coin.col}`),
+					`coin is unreachable for ${payload.slice(0, 80)}`,
+				).toBe(true);
+			}
+		}
+	});
+
+	it("keeps every coin and the exit reachable at every difficulty", async () => {
+		const seeds = [
+			"all-objectives-01",
+			"all-objectives-02",
+			`all-objectives-${"wide-qr-payload-".repeat(12)}`,
+		];
+
+		for (const seed of seeds) {
+			const sanitized = await sanitizeQr(seed);
+			for (const { value } of DIFFICULTIES) {
+				const level = generateLevel(sanitized, value);
+				const wallsWithHazards = level.walls.map((row) => [...row]);
+				for (const hazard of level.hazards) {
+					const row = wallsWithHazards[hazard.row];
+					if (row) {
+						row[hazard.col] = true;
+					}
+				}
+				const reachable = new Set(
+					getReachablePositions(wallsWithHazards, level.spawn).map(
+						(position) => `${position.row}:${position.col}`,
+					),
+				);
+
+				expect(reachable.has(`${level.goal.row}:${level.goal.col}`)).toBe(true);
+				for (const coin of level.coins) {
+					expect(reachable.has(`${coin.row}:${coin.col}`)).toBe(true);
+				}
+			}
 		}
 	});
 });

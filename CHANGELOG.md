@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 - 2026-12-08
+
+- Guaranteed hazard-free routes to every coin and the exit so full coin collection is always possible.
+- Hazards are now animated bombs that patrol open corridors.
+- Player is a larger directional yellow chomper for clearer visibility.
+- Expanded solvability tests covering coin + exit reachability across difficulties.
 
 - Added a curated 100-level campaign spanning Easy, Normal, Hard, Expert, and
   Nightmare difficulty, with solvability checks for every fixed seed.

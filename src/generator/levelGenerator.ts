@@ -105,6 +105,22 @@ function samePosition(left: GridPosition, right: GridPosition): boolean {
 	return left.row === right.row && left.col === right.col;
 }
 
+function canReachObjectives(
+	grid: Grid,
+	spawn: GridPosition,
+	goal: GridPosition,
+	coins: readonly GridPosition[],
+): boolean {
+	const reachable = new Set(
+		getReachablePositions(grid, spawn).map(
+			(position) => `${position.row}:${position.col}`,
+		),
+	);
+	return [goal, ...coins].every((position) =>
+		reachable.has(`${position.row}:${position.col}`),
+	);
+}
+
 export function generateLevel(
 	sanitized: SanitizedQr,
 	difficulty: Difficulty = DEFAULT_DIFFICULTY,
@@ -171,13 +187,16 @@ export function generateLevel(
 		entityTiles.splice(entityTiles.indexOf(selected), 1);
 	}
 
-	const protectedPath = findPath(solvableWalls, spawn, goal);
-	if (!protectedPath) {
-		throw new Error("Unable to find a hazard-free route through the QR level");
+	const protectedTiles = new Set<string>();
+	for (const objective of [goal, ...coins]) {
+		const path = findPath(solvableWalls, spawn, objective);
+		if (!path) {
+			throw new Error("Unable to find a route to every level objective");
+		}
+		for (const position of path) {
+			protectedTiles.add(`${position.row}:${position.col}`);
+		}
 	}
-	const protectedTiles = new Set(
-		protectedPath.map((position) => `${position.row}:${position.col}`),
-	);
 	const hazardCandidates = entityTiles.filter(
 		(position) => !protectedTiles.has(`${position.row}:${position.col}`),
 	);
@@ -190,7 +209,6 @@ export function generateLevel(
 		hazards.push(selected);
 		hazardCandidates.splice(hazardCandidates.indexOf(selected), 1);
 	}
-
 	const hazardBlockedWalls = solvableWalls.map((row) => [...row]);
 	for (const hazard of hazards) {
 		const row = hazardBlockedWalls[hazard.row];
@@ -198,18 +216,8 @@ export function generateLevel(
 			row[hazard.col] = true;
 		}
 	}
-	while (hazards.length > 0 && !isSolvable(hazardBlockedWalls, spawn, goal)) {
-		const hazard = hazards.pop();
-		if (!hazard) {
-			break;
-		}
-		const row = hazardBlockedWalls[hazard.row];
-		if (row) {
-			row[hazard.col] = false;
-		}
-	}
-	if (!isSolvable(hazardBlockedWalls, spawn, goal)) {
-		throw new Error("Generated QR level has no route around its hazards");
+	if (!canReachObjectives(hazardBlockedWalls, spawn, goal, coins)) {
+		throw new Error("Generated QR level has no route to its objectives");
 	}
 
 	return {
