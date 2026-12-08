@@ -10,8 +10,31 @@ describe("initial level URL resolution", () => {
 		const resolved = await resolveInitialLevel("", fixedDate);
 
 		expect(resolved.seed.text).toBe(dailySeed);
+		expect(resolved.level.difficulty).toBe("normal");
 		expect(resolved.fallbackMessage).toBeUndefined();
 	});
+
+	it("uses a supported difficulty from the URL for the generated level", async () => {
+		const resolved = await resolveInitialLevel(
+			"?seed=shared-seed&difficulty=expert",
+			fixedDate,
+		);
+
+		expect(resolved.level.difficulty).toBe("expert");
+		expect(resolved.fallbackMessage).toBeUndefined();
+	});
+
+	it.each(["nightmare", "EXPERT", "expert\u0000"])(
+		"reports an unsupported URL difficulty and continues with Normal (%s)",
+		async (difficulty) => {
+			const query = new URLSearchParams({ difficulty }).toString();
+			const resolved = await resolveInitialLevel(`?${query}`, fixedDate);
+
+			expect(resolved.level.difficulty).toBe("normal");
+			expect(resolved.fallbackMessage).toContain("Unknown difficulty");
+			expect(resolved.fallbackMessage).toContain("Normal selected");
+		},
+	);
 
 	it("sanitizes and uses a safe seed from the URL", async () => {
 		const resolved = await resolveInitialLevel("?seed=trail%00seed", fixedDate);

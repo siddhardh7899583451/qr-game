@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	createDailyChallengeSeed,
 	createHazardRespawnState,
+	getBestTimeStorageKey,
 	HAZARD_INVULNERABILITY_MS,
+	readBestTimeSeconds,
 } from "../src/game/gameState";
 import { generateLevel } from "../src/generator/levelGenerator";
 import { sanitizeQr } from "../src/security/sanitizeQr";
@@ -37,5 +39,23 @@ describe("hazard respawn", () => {
 			invulnerabilityMs: HAZARD_INVULNERABILITY_MS,
 		});
 		expect(respawn.spawn).not.toBe(spawn);
+	});
+});
+
+describe("difficulty best times", () => {
+	it("prefers tier keys and falls back to the legacy key only for Normal", () => {
+		const values = new Map<string, string>();
+		const storage = {
+			getItem: (key: string) => values.get(key) ?? null,
+		};
+		const legacyKey = "qr-game-best-shared-hash";
+		const normalKey = getBestTimeStorageKey("shared-hash", "normal");
+		values.set(legacyKey, "42.5");
+
+		expect(readBestTimeSeconds(storage, "shared-hash", "normal")).toBe(42.5);
+		expect(readBestTimeSeconds(storage, "shared-hash", "hard")).toBeUndefined();
+
+		values.set(normalKey, "30.25");
+		expect(readBestTimeSeconds(storage, "shared-hash", "normal")).toBe(30.25);
 	});
 });

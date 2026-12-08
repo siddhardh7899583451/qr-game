@@ -1,6 +1,8 @@
 import {
+	DEFAULT_DIFFICULTY,
 	type GeneratedLevel,
 	generateLevel,
+	isDifficulty,
 } from "../generator/levelGenerator";
 import type { SanitizedQr } from "../security/sanitizeQr";
 import { sanitizeQr } from "../security/sanitizeQr";
@@ -24,12 +26,25 @@ export async function resolveInitialLevel(
 	search: string,
 	date = new Date(),
 ): Promise<ResolvedInitialLevel> {
+	const parameters = new URLSearchParams(search);
+	const requestedDifficulty = parameters.get("difficulty");
+	const difficulty = isDifficulty(requestedDifficulty)
+		? requestedDifficulty
+		: DEFAULT_DIFFICULTY;
+	const difficultyMessage =
+		requestedDifficulty !== null && !isDifficulty(requestedDifficulty)
+			? `Unknown difficulty "${requestedDifficulty}"; Normal selected.`
+			: undefined;
 	const dailyText = createDailyChallengeSeed(date);
 	const dailySeed = await sanitizeQr(dailyText);
-	const dailyLevel = generateLevel(dailySeed);
-	const candidate = new URLSearchParams(search).get("seed");
+	const dailyLevel = generateLevel(dailySeed, difficulty);
+	const candidate = parameters.get("seed");
 	if (candidate === null) {
-		return { seed: dailySeed, level: dailyLevel };
+		return {
+			seed: dailySeed,
+			level: dailyLevel,
+			fallbackMessage: difficultyMessage,
+		};
 	}
 
 	try {
@@ -40,14 +55,21 @@ export async function resolveInitialLevel(
 		if (isUnsafeDeepLinkSeed(seed.text)) {
 			throw new TypeError("URL seed contains markup or an executable scheme");
 		}
-		return { seed, level: generateLevel(seed) };
+		return {
+			seed,
+			level: generateLevel(seed, difficulty),
+			fallbackMessage: difficultyMessage,
+		};
 	} catch (error) {
 		const reason =
 			error instanceof Error ? error.message : "The URL seed is invalid";
+		const seedMessage = `URL seed ignored (${reason}); today's Daily Challenge is ready.`;
 		return {
 			seed: dailySeed,
 			level: dailyLevel,
-			fallbackMessage: `URL seed ignored (${reason}); today's Daily Challenge is ready.`,
+			fallbackMessage: [difficultyMessage, seedMessage]
+				.filter((message) => message !== undefined)
+				.join(" "),
 		};
 	}
 }

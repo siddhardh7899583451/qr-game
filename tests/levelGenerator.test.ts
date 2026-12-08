@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateLevel } from "../src/generator/levelGenerator";
+import { DIFFICULTIES, generateLevel } from "../src/generator/levelGenerator";
 import { isSolvable } from "../src/generator/solvability";
 import { sanitizeQr } from "../src/security/sanitizeQr";
 
@@ -29,6 +29,35 @@ describe("QR level generation", () => {
 		expect(level.walls.every((row) => row.length === level.walls.length)).toBe(
 			true,
 		);
+	});
+
+	it("generates deterministic, solvable levels with five ordered difficulties", async () => {
+		const sanitized = await sanitizeQr("difficulty-scaling-seed");
+		const levels = DIFFICULTIES.map(({ value }) =>
+			generateLevel(sanitized, value),
+		);
+		const hazardCounts = levels.map((level) => level.hazards.length);
+
+		expect(levels.map((level) => level.difficulty)).toEqual(
+			DIFFICULTIES.map(({ value }) => value),
+		);
+		expect(hazardCounts[0]).toBe(0);
+		expect(hazardCounts[1]).toBeLessThanOrEqual(hazardCounts[2] ?? 0);
+		expect(hazardCounts[2]).toBeLessThanOrEqual(hazardCounts[3] ?? 0);
+		expect(hazardCounts[3]).toBeLessThanOrEqual(hazardCounts[4] ?? 0);
+		expect(hazardCounts[4]).toBeGreaterThan(hazardCounts[2] ?? 0);
+
+		for (const level of levels) {
+			expect(generateLevel(sanitized, level.difficulty)).toEqual(level);
+			const wallsWithHazards = level.walls.map((row) => [...row]);
+			for (const hazard of level.hazards) {
+				const row = wallsWithHazards[hazard.row];
+				if (row) {
+					row[hazard.col] = true;
+				}
+			}
+			expect(isSolvable(wallsWithHazards, level.spawn, level.goal)).toBe(true);
+		}
 	});
 
 	it("keeps a hazard-free route for 20 diverse QR payloads", async () => {

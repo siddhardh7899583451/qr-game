@@ -3,7 +3,12 @@ import * as QRCode from "qrcode";
 import { createDailyChallengeSeed } from "../game/gameState";
 import type { ResolvedInitialLevel } from "../game/initialLevel";
 import type { GeneratedLevel } from "../generator/levelGenerator";
-import { generateLevel } from "../generator/levelGenerator";
+import {
+	DEFAULT_DIFFICULTY,
+	DIFFICULTIES,
+	generateLevel,
+	isDifficulty,
+} from "../generator/levelGenerator";
 import { sanitizeQr } from "../security/sanitizeQr";
 import type { QrWorkerResponse } from "./qrWorker";
 
@@ -43,6 +48,7 @@ export class ScannerOverlay {
 	private readonly canvas: HTMLCanvasElement;
 	private readonly context: CanvasRenderingContext2D;
 	private readonly input: HTMLInputElement;
+	private readonly difficultySelect: HTMLSelectElement;
 	private readonly imageInput: HTMLInputElement;
 	private readonly feedback: HTMLParagraphElement;
 	private readonly hud: HTMLParagraphElement;
@@ -62,6 +68,7 @@ export class ScannerOverlay {
 	private scanTimer: number | undefined;
 	private waitingForWorker = false;
 	private currentSeed: string | undefined;
+	private currentDifficulty = DEFAULT_DIFFICULTY;
 
 	public constructor(
 		root: HTMLElement,
@@ -141,7 +148,34 @@ export class ScannerOverlay {
 		const submit = document.createElement("button");
 		submit.type = "submit";
 		submit.textContent = "Play Seed";
-		inputForm.append(inputLabel, this.input, submit);
+		this.difficultySelect = document.createElement("select");
+		this.difficultySelect.id = "difficulty-select";
+		this.difficultySelect.setAttribute("aria-label", "Difficulty");
+		for (const difficulty of DIFFICULTIES) {
+			const option = document.createElement("option");
+			option.value = difficulty.value;
+			option.textContent = difficulty.label;
+			this.difficultySelect.append(option);
+		}
+		this.difficultySelect.value = DEFAULT_DIFFICULTY;
+		const difficultyLabel = document.createElement("label");
+		difficultyLabel.className = "difficulty-control";
+		difficultyLabel.htmlFor = this.difficultySelect.id;
+		difficultyLabel.append("Difficulty", this.difficultySelect);
+		this.difficultySelect.addEventListener("change", () => {
+			const selectedDifficulty = this.difficultySelect.value;
+			if (!isDifficulty(selectedDifficulty)) {
+				this.difficultySelect.value = this.currentDifficulty;
+				this.setFeedback("Choose one of the listed difficulty levels.");
+				return;
+			}
+			this.currentDifficulty = selectedDifficulty;
+			if (this.currentSeed !== undefined) {
+				this.setFeedback(`Generating ${selectedDifficulty} level…`);
+				void this.submitPayload(this.currentSeed);
+			}
+		});
+		inputForm.append(inputLabel, this.input, submit, difficultyLabel);
 		inputForm.addEventListener("submit", (event) => {
 			event.preventDefault();
 			void this.submitPayload(this.input.value);
@@ -239,6 +273,8 @@ export class ScannerOverlay {
 
 	public openLevel(resolved: ResolvedInitialLevel): void {
 		this.currentSeed = resolved.seed.text;
+		this.currentDifficulty = resolved.level.difficulty;
+		this.difficultySelect.value = this.currentDifficulty;
 		this.input.value = resolved.seed.text;
 		this.shareButton.disabled = false;
 		this.completionOverlay.hidden = true;
@@ -592,11 +628,11 @@ export class ScannerOverlay {
 			this.setFeedback("Play a level before sharing it.");
 			return;
 		}
-		const shareUrl =
-			window.location.origin +
-			window.location.pathname +
-			"?seed=" +
-			encodeURIComponent(this.currentSeed);
+		const shareParameters = new URLSearchParams({
+			seed: this.currentSeed,
+			difficulty: this.currentDifficulty,
+		});
+		const shareUrl = `${window.location.origin}${window.location.pathname}?${shareParameters.toString()}`;
 		this.shareUrlInput.value = shareUrl;
 		this.shareDialog.hidden = false;
 		try {
@@ -644,13 +680,15 @@ export class ScannerOverlay {
 	private async submitPayload(payload: string): Promise<void> {
 		try {
 			const sanitized = await sanitizeQr(payload);
-			const level = generateLevel(sanitized);
+			const level = generateLevel(sanitized, this.currentDifficulty);
 			this.currentSeed = sanitized.text;
 			this.onLevel(level);
 			this.input.value = sanitized.text;
 			this.shareButton.disabled = false;
 			this.completionOverlay.hidden = true;
-			this.setFeedback(`Generated ${level.palette.name} from QR seed.`);
+			this.setFeedback(
+				`Generated ${level.difficulty} ${level.palette.name} level from QR seed.`,
+			);
 		} catch (error) {
 			this.setFeedback(
 				error instanceof Error

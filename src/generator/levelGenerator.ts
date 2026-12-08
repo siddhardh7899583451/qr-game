@@ -21,9 +21,25 @@ type BiomePalette = {
 	goal: number;
 };
 
+export const DIFFICULTIES = [
+	{ value: "beginner", label: "Beginner", hazardMultiplier: 0 },
+	{ value: "easy", label: "Easy", hazardMultiplier: 0.5 },
+	{ value: "normal", label: "Normal", hazardMultiplier: 1 },
+	{ value: "hard", label: "Hard", hazardMultiplier: 2 },
+	{ value: "expert", label: "Expert", hazardMultiplier: 3 },
+] as const;
+
+export type Difficulty = (typeof DIFFICULTIES)[number]["value"];
+export const DEFAULT_DIFFICULTY: Difficulty = "normal";
+
+export function isDifficulty(value: string | null): value is Difficulty {
+	return DIFFICULTIES.some((difficulty) => difficulty.value === value);
+}
+
 export type GeneratedLevel = {
 	hashHex: string;
 	seed: number;
+	difficulty: Difficulty;
 	walls: Grid;
 	spawn: GridPosition;
 	goal: GridPosition;
@@ -87,7 +103,10 @@ function samePosition(left: GridPosition, right: GridPosition): boolean {
 	return left.row === right.row && left.col === right.col;
 }
 
-export function generateLevel(sanitized: SanitizedQr): GeneratedLevel {
+export function generateLevel(
+	sanitized: SanitizedQr,
+	difficulty: Difficulty = DEFAULT_DIFFICULTY,
+): GeneratedLevel {
 	const qr = QRCode.create(sanitized.text, {
 		errorCorrectionLevel: "M",
 	}).modules;
@@ -133,7 +152,15 @@ export function generateLevel(sanitized: SanitizedQr): GeneratedLevel {
 		5,
 		Math.max(1, Math.floor(floorTiles.length / 30)),
 	);
-	const hazardCount = Math.min(4, Math.floor(floorTiles.length / 60));
+	const baseHazardCount = Math.min(4, Math.floor(floorTiles.length / 60));
+	const profile = DIFFICULTIES.find((level) => level.value === difficulty);
+	if (!profile) {
+		throw new RangeError(`Unsupported difficulty: ${difficulty}`);
+	}
+	const hazardCount = Math.min(
+		12,
+		Math.floor(baseHazardCount * profile.hazardMultiplier),
+	);
 	const coins: GridPosition[] = [];
 	const hazards: GridPosition[] = [];
 	for (let index = 0; index < coinCount && entityTiles.length > 0; index += 1) {
@@ -186,6 +213,7 @@ export function generateLevel(sanitized: SanitizedQr): GeneratedLevel {
 	return {
 		hashHex: sanitized.hashHex,
 		seed: sanitized.seed,
+		difficulty,
 		walls: solvableWalls,
 		spawn,
 		goal,

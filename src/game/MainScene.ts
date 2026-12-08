@@ -1,7 +1,11 @@
 import Phaser from "phaser";
 import type { GeneratedLevel } from "../generator/levelGenerator";
 import type { GridPosition } from "../generator/solvability";
-import { createHazardRespawnState } from "./gameState";
+import {
+	createHazardRespawnState,
+	getBestTimeStorageKey,
+	readBestTimeSeconds,
+} from "./gameState";
 
 type Direction = "up" | "down" | "left" | "right";
 
@@ -168,7 +172,7 @@ export class MainScene extends Phaser.Scene {
 		this.coinsCollected = 0;
 		this.moves = 0;
 		this.lastMoveDirection = "";
-		this.bestTimeSeconds = this.readBestTime(level.hashHex);
+		this.bestTimeSeconds = this.readBestTime(level.hashHex, level.difficulty);
 		this.invulnerabilityMs = 0;
 		this.completed = false;
 		this.coins = [];
@@ -423,7 +427,7 @@ export class MainScene extends Phaser.Scene {
 			this.completed = true;
 			this.player.setVelocity(0, 0);
 			this.playSound("complete");
-			this.saveBestTime(this.level.hashHex);
+			this.saveBestTime(this.level.hashHex, this.level.difficulty);
 			this.emitHudUpdate();
 		}
 	}
@@ -456,14 +460,12 @@ export class MainScene extends Phaser.Scene {
 		this.time.delayedCall(500, () => emitter.destroy());
 	}
 
-	private readBestTime(hashHex: string): number | undefined {
+	private readBestTime(
+		hashHex: string,
+		difficulty: GeneratedLevel["difficulty"],
+	): number | undefined {
 		try {
-			const saved = window.localStorage.getItem(`qr-game-best-${hashHex}`);
-			if (saved === null) {
-				return undefined;
-			}
-			const seconds = Number(saved);
-			return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+			return readBestTimeSeconds(window.localStorage, hashHex, difficulty);
 		} catch (error) {
 			this.emitGameError(
 				error instanceof Error
@@ -474,7 +476,10 @@ export class MainScene extends Phaser.Scene {
 		}
 	}
 
-	private saveBestTime(hashHex: string): void {
+	private saveBestTime(
+		hashHex: string,
+		difficulty: GeneratedLevel["difficulty"],
+	): void {
 		if (
 			this.bestTimeSeconds !== undefined &&
 			this.bestTimeSeconds <= this.elapsedSeconds
@@ -484,7 +489,7 @@ export class MainScene extends Phaser.Scene {
 		this.bestTimeSeconds = this.elapsedSeconds;
 		try {
 			window.localStorage.setItem(
-				`qr-game-best-${hashHex}`,
+				getBestTimeStorageKey(hashHex, difficulty),
 				this.elapsedSeconds.toFixed(3),
 			);
 		} catch (error) {
