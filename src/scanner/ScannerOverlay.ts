@@ -33,6 +33,7 @@ type HudUpdate = {
 	moves: number;
 	bestTimeSeconds: number | undefined;
 	completed: boolean;
+	perfectClear: boolean;
 };
 
 const presets = ["MOSS-TRAIL-01", "EMBER-VAULT-02", "TIDAL-ORBIT-03"];
@@ -327,7 +328,11 @@ export class ScannerOverlay {
 			update.bestTimeSeconds === undefined
 				? ""
 				: ` · Best ${this.formatTime(update.bestTimeSeconds)}`;
-		const complete = update.completed ? " · Level clear!" : "";
+		const complete = update.completed
+			? update.perfectClear
+				? " · Perfect clear! ★"
+				: " · Level clear!"
+			: "";
 		this.hud.textContent = `Seed ${update.hashHex.slice(0, 8)} · Coins ${update.coinsCollected}/${update.coinTotal} · Time ${minutes}:${seconds} · Moves ${update.moves}${best}${complete}`;
 		this.progressBar.max = Math.max(update.coinTotal, 1);
 		this.progressBar.value = update.coinsCollected;
@@ -335,13 +340,14 @@ export class ScannerOverlay {
 			"aria-valuetext",
 			`${update.coinsCollected} of ${update.coinTotal} coins`,
 		);
-		this.completionSummary.textContent = `Time ${minutes}:${seconds} · Coins ${update.coinsCollected}/${update.coinTotal} · Moves ${update.moves}${best}`;
+		this.completionSummary.textContent = `Time ${minutes}:${seconds} · Coins ${update.coinsCollected}/${update.coinTotal} · Moves ${update.moves}${update.perfectClear ? " · PERFECT CLEAR ★" : ""}${best}`;
 		this.completionOverlay.hidden = !update.completed;
 		if (update.campaignLevelId !== undefined) {
 			this.levelBrowser.updateProgress(
 				update.campaignLevelId,
 				update.bestTimeSeconds,
 				update.completed,
+				update.perfectClear,
 			);
 		}
 	};

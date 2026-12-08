@@ -5,6 +5,8 @@ import {
 	createHazardRespawnState,
 	getBestTimeStorageKey,
 	readBestTimeSeconds,
+	readPerfectClear as readStoredPerfectClear,
+	savePerfectClear as saveStoredPerfectClear,
 } from "./gameState";
 
 type Direction = "up" | "down" | "left" | "right";
@@ -26,6 +28,7 @@ type HudUpdate = {
 	moves: number;
 	bestTimeSeconds: number | undefined;
 	completed: boolean;
+	perfectClear: boolean;
 };
 
 const TILE_SIZE = 24;
@@ -50,6 +53,7 @@ export class MainScene extends Phaser.Scene {
 	private bestTimeSeconds: number | undefined;
 	private invulnerabilityMs = 0;
 	private completed = false;
+	private perfectClear = false;
 	private muted = false;
 	private audioContext: AudioContext | undefined;
 
@@ -86,6 +90,8 @@ export class MainScene extends Phaser.Scene {
 		window.addEventListener("qr-level", this.handleNewLevel);
 		window.addEventListener("qr-control", this.handleControl);
 		window.addEventListener("qr-audio-mute", this.handleAudioMute);
+		document.addEventListener("visibilitychange", this.handleVisibilityChange);
+		window.addEventListener("blur", this.handleInputBlur);
 		this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown, this);
 		window.dispatchEvent(new Event("qr-scene-ready"));
 		this.emitAudioState();
@@ -98,9 +104,11 @@ export class MainScene extends Phaser.Scene {
 	}
 
 	public update(_time: number, delta: number): void {
-		if (!this.level || !this.player || this.completed) {
+		if (document.hidden || !this.level || !this.player || this.completed) {
 			return;
 		}
+		// Avoid a large movement/timer jump after a stalled frame or background tab.
+		delta = Math.min(delta, 100);
 
 		this.elapsedSeconds += delta / 1000;
 		this.hudUpdateElapsed += delta;
@@ -153,6 +161,11 @@ export class MainScene extends Phaser.Scene {
 		window.removeEventListener("qr-level", this.handleNewLevel);
 		window.removeEventListener("qr-control", this.handleControl);
 		window.removeEventListener("qr-audio-mute", this.handleAudioMute);
+		document.removeEventListener(
+			"visibilitychange",
+			this.handleVisibilityChange,
+		);
+		window.removeEventListener("blur", this.handleInputBlur);
 		this.heldDirections.clear();
 		const context = this.audioContext;
 		this.audioContext = undefined;
@@ -161,6 +174,23 @@ export class MainScene extends Phaser.Scene {
 				.close()
 				.catch((error: unknown) => this.emitAudioError(error));
 		}
+	};
+
+	private readonly handleVisibilityChange = (): void => {
+		if (document.hidden) {
+			this.handleInputBlur();
+		}
+	};
+
+	private readonly handleInputBlur = (): void => {
+		this.heldDirections.clear();
+		this.lastMoveDirection = "";
+		for (const keys of Object.values(this.keys ?? {})) {
+			for (const key of keys) {
+				key.reset();
+			}
+		}
+		this.player?.setAcceleration(0, 0).setVelocity(0, 0);
 	};
 
 	private readonly handleAudioMute = (event: Event): void => {
@@ -183,6 +213,11 @@ export class MainScene extends Phaser.Scene {
 		this.moves = 0;
 		this.lastMoveDirection = "";
 		this.bestTimeSeconds = this.readBestTime(
+			level.hashHex,
+			level.difficulty,
+			level.campaignLevelId,
+		);
+		this.perfectClear = this.readPerfectClear(
 			level.hashHex,
 			level.difficulty,
 			level.campaignLevelId,
@@ -607,6 +642,7 @@ export class MainScene extends Phaser.Scene {
 		) {
 			this.burstParticles(goal.x, goal.y, this.level.palette.goal);
 			this.completed = true;
+			this.perfectClear = this.coinsCollected === this.level.coins.length;
 			this.player.setVelocity(0, 0);
 			this.playSound("complete");
 			this.saveBestTime(
@@ -614,6 +650,13 @@ export class MainScene extends Phaser.Scene {
 				this.level.difficulty,
 				this.level.campaignLevelId,
 			);
+			if (this.perfectClear) {
+				this.savePerfectClear(
+					this.level.hashHex,
+					this.level.difficulty,
+					this.level.campaignLevelId,
+				);
+			}
 			this.emitHudUpdate();
 		}
 	}
@@ -690,6 +733,44 @@ export class MainScene extends Phaser.Scene {
 				error instanceof Error
 					? `Best time could not be saved: ${error.message}`
 					: "Best time could not be saved.",
+			);
+		}
+	}
+
+	private readPerfectClear(
+		hashHex: string,
+		difficulty: GeneratedLevel["difficulty"],
+		campaignLevelId?: string,
+	): boolean {
+		try {
+			return readStoredPerfectClear(
+				window.localStorage,
+				hashHex,
+				difficulty,
+				campaignLevelId,
+			);
+		} catch {
+			return false;
+		}
+	}
+
+	private savePerfectClear(
+		hashHex: string,
+		difficulty: GeneratedLevel["difficulty"],
+		campaignLevelId?: string,
+	): void {
+		try {
+			saveStoredPerfectClear(
+				window.localStorage,
+				hashHex,
+				difficulty,
+				campaignLevelId,
+			);
+		} catch (error) {
+			this.emitGameError(
+				error instanceof Error
+					? `Perfect clear could not be saved: ${error.message}`
+					: "Perfect clear could not be saved.",
 			);
 		}
 	}
@@ -774,6 +855,7 @@ export class MainScene extends Phaser.Scene {
 			moves: this.moves,
 			bestTimeSeconds: this.bestTimeSeconds,
 			completed: this.completed,
+			perfectClear: this.perfectClear,
 		};
 		window.dispatchEvent(new CustomEvent("qr-game-hud", { detail: update }));
 	}

@@ -16,8 +16,12 @@ camera, upload a QR image, enter a custom seed, or play the daily challenge.
 - Six deterministic difficulty levels, from Beginner to Nightmare
 - Daily challenges, preset seeds, coins, patrolling bomb hazards, a recognizable
   chomper player, and best-time storage
+- A 100-level campaign with number/name search, difficulty filtering, and
+  persistent completion and perfect-clear markers
+- Perfect clears require collecting every coin before reaching the exit
 - Shareable level URLs and share-card image generation
 - Keyboard, touch, and mobile PWA controls
+- Reduced-motion support and accessible status announcements
 - Defensive payload limits, control-character sanitization, and no automatic URL navigation
 
 ## How It Works
@@ -66,10 +70,15 @@ available.
 
 ## Campaign / Default Levels
 
-Play 100 built-in levels without scanning a code. Open **Default Levels** in
-the scanner panel to browse the campaign from Easy through Nightmare; each
-entry shows its completion state and best time. Campaign progress is stored
-locally per level and difficulty, separately from free-seed and daily times.
+Play 100 built-in levels without scanning a code. Search campaign levels by
+number or name, and filter the list by difficulty. Each entry shows completion,
+best time, and a star for a perfect clear. Campaign completion and perfect-clear
+records are stored locally per level and difficulty, separately from free-seed
+and daily best times.
+
+A perfect clear means collecting all coins in a level and then reaching its
+exit. Reaching the exit without every coin still completes the level, but does
+not earn the perfect-clear star.
 
 ## Tech Stack
 

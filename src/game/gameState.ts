@@ -32,6 +32,41 @@ export function getBestTimeStorageKey(
 	return `qr-game-best-${hashHex}-${difficulty}`;
 }
 
+export function getPerfectClearStorageKey(
+	hashHex: string,
+	difficulty: Difficulty,
+	campaignLevelId?: string,
+): string {
+	return campaignLevelId === undefined
+		? `qr-game-perfect-${hashHex}-${difficulty}`
+		: `qr-game-perfect-level-${campaignLevelId}-${difficulty}`;
+}
+
+export function readPerfectClear(
+	storage: Pick<Storage, "getItem">,
+	hashHex: string,
+	difficulty: Difficulty,
+	campaignLevelId?: string,
+): boolean {
+	return (
+		storage.getItem(
+			getPerfectClearStorageKey(hashHex, difficulty, campaignLevelId),
+		) === "true"
+	);
+}
+
+export function savePerfectClear(
+	storage: Pick<Storage, "getItem" | "setItem">,
+	hashHex: string,
+	difficulty: Difficulty,
+	campaignLevelId?: string,
+): void {
+	const key = getPerfectClearStorageKey(hashHex, difficulty, campaignLevelId);
+	if (storage.getItem(key) !== "true") {
+		storage.setItem(key, "true");
+	}
+}
+
 export function readBestTimeSeconds(
 	storage: Pick<Storage, "getItem">,
 	hashHex: string,

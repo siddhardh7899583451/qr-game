@@ -3,8 +3,11 @@ import {
 	createDailyChallengeSeed,
 	createHazardRespawnState,
 	getBestTimeStorageKey,
+	getPerfectClearStorageKey,
 	HAZARD_INVULNERABILITY_MS,
 	readBestTimeSeconds,
+	readPerfectClear,
+	savePerfectClear,
 } from "../src/game/gameState";
 import { generateLevel } from "../src/generator/levelGenerator";
 import { sanitizeQr } from "../src/security/sanitizeQr";
@@ -79,5 +82,37 @@ describe("difficulty best times", () => {
 		expect(
 			readBestTimeSeconds(storage, "shared-hash", "normal", "level-001"),
 		).toBeUndefined();
+	});
+});
+
+describe("perfect clear persistence", () => {
+	it("tracks campaign perfect clears independently from best times", () => {
+		const values = new Map<string, string>();
+		const storage = {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, value),
+		};
+		const key = getPerfectClearStorageKey("", "hard", "level-050");
+
+		expect(key).toBe("qr-game-perfect-level-level-050-hard");
+		expect(readPerfectClear(storage, "", "hard", "level-050")).toBe(false);
+		savePerfectClear(storage, "", "hard", "level-050");
+		expect(readPerfectClear(storage, "", "hard", "level-050")).toBe(true);
+		expect(readBestTimeSeconds(storage, "", "hard", "level-050")).toBe(
+			undefined,
+		);
+	});
+
+	it("keeps free-seed records isolated by seed and difficulty", () => {
+		const values = new Map<string, string>();
+		const storage = {
+			getItem: (key: string) => values.get(key) ?? null,
+			setItem: (key: string, value: string) => values.set(key, value),
+		};
+		savePerfectClear(storage, "seed-a", "nightmare");
+
+		expect(readPerfectClear(storage, "seed-a", "nightmare")).toBe(true);
+		expect(readPerfectClear(storage, "seed-a", "expert")).toBe(false);
+		expect(readPerfectClear(storage, "seed-b", "nightmare")).toBe(false);
 	});
 });
